@@ -1,0 +1,38 @@
+# Entorno local de scamradar-tracking: RabbitMQ + servicio.
+# La configuración compartida del broker para todo el equipo vivirá en scamradar-bff/deploy;
+# este archivo permite desarrollar y probar tracking por separado.
+name: scamradar-tracking
+
+services:
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Definir RABBITMQ_USER en .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Definir RABBITMQ_PASSWORD en .env}
+    ports:
+      # Solo en la máquina local: AMQP para pruebas y consola web de administración.
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  tracking:
+    build: .
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      RPC_TIMEOUT_MS: ${RPC_TIMEOUT_MS:-5000}
+      AMQP_PREFETCH: ${AMQP_PREFETCH:-10}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  rabbitmq-data:

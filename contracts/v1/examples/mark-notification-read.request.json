@@ -1,0 +1,9 @@
+{
+  "requestId": "7d9f1b3c-5e7a-4c9d-9f3b-5a7c9e1d3f45",
+  "operation": "MarkNotificationRead",
+  "schemaVersion": 1,
+  "sentAt": "2026-11-07T19:06:00.000Z",
+  "correlationId": "gql-6b8c0d",
+  "actor": { "userId": "user_01", "role": "user" },
+  "payload": { "notificationId": "ntf_01" }
+}

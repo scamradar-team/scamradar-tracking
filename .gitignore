@@ -147,3 +147,6 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# Plantilla de variables de entorno (sin secretos)
+!.env.example

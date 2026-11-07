@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scamradar:contracts:v1:common:rpc-request",
+  "title": "RpcRequest",
+  "description": "Sobre de una petición BFF -> tracking enviada al exchange scamradar.rpc.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["requestId", "operation", "schemaVersion", "sentAt", "correlationId", "actor", "payload"],
+  "properties": {
+    "requestId": {
+      "description": "Identificador único de la petición. Debe coincidir con la propiedad AMQP correlation_id.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "operation": {
+      "type": "string",
+      "enum": ["FollowDomain", "ListNotifications", "MarkNotificationRead"]
+    },
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "sentAt": { "type": "string", "format": "date-time" },
+    "correlationId": {
+      "description": "Identificador de trazabilidad extremo a extremo (por ejemplo, el de la operación GraphQL).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "actor": {
+      "description": "Usuario autenticado. Lo completa el BFF tras verificar el JWT; nunca proviene del cliente.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["userId", "role"],
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "role": { "type": "string", "enum": ["user", "admin"] }
+      }
+    },
+    "payload": { "type": "object" }
+  }
+}

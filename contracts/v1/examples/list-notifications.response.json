@@ -1,0 +1,19 @@
+{
+  "requestId": "6c8e0a2b-4d6f-4b8c-8e2a-4f6b8d0c2e34",
+  "correlationId": "gql-5a7b9c",
+  "schemaVersion": 1,
+  "status": "ok",
+  "data": {
+    "items": [
+      {
+        "notificationId": "ntf_01",
+        "type": "DOMAIN_REPORT_VALIDATED",
+        "message": "Se validó un reporte sobre un dominio que sigues.",
+        "normalizedDomain": "ofertas-ejemplo.cl",
+        "createdAt": "2026-11-07T19:00:01.000Z",
+        "readAt": null
+      }
+    ],
+    "nextCursor": null
+  }
+}

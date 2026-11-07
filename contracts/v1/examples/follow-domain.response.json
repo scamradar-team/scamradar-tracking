@@ -1,0 +1,12 @@
+{
+  "requestId": "5b7d9f1a-3c5e-4a7b-9d1f-3e5a7c9b1d23",
+  "correlationId": "gql-4f6a8b",
+  "schemaVersion": 1,
+  "status": "ok",
+  "data": {
+    "subscriptionId": "sub_01",
+    "normalizedDomain": "ofertas-ejemplo.cl",
+    "createdAt": "2026-11-07T18:31:00.120Z",
+    "alreadyFollowing": false
+  }
+}
