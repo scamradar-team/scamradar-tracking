@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scamradar:contracts:v1:rpc:list-notifications",
+  "title": "ListNotifications v1",
+  "description": "Lista las notificaciones del actor, de la más reciente a la más antigua, con paginación por cursor.",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+        "cursor": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "unreadOnly": { "type": "boolean", "default": false }
+      }
+    },
+    "notification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["notificationId", "type", "message", "createdAt", "readAt"],
+      "properties": {
+        "notificationId": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "enum": ["ANALYSIS_COMPLETED", "DOMAIN_REPORT_VALIDATED"] },
+        "message": { "type": "string", "maxLength": 500 },
+        "normalizedDomain": { "$ref": "urn:scamradar:contracts:v1:common:normalized-domain" },
+        "caseId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "readAt": { "oneOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "nextCursor"],
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/notification" } },
+        "nextCursor": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
+      }
+    }
+  }
+}

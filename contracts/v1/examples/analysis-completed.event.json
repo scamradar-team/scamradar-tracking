@@ -1,0 +1,13 @@
+{
+  "eventId": "3f2b8c1e-6a4d-4f7b-9c2e-1d5a7b8e9f01",
+  "eventType": "AnalysisCompleted",
+  "schemaVersion": 1,
+  "occurredAt": "2026-11-07T18:30:00.000Z",
+  "correlationId": "req-7c1d2e",
+  "payload": {
+    "caseId": "case_01",
+    "analysisId": "analysis_01",
+    "ownerUserId": "user_01",
+    "normalizedDomain": "ofertas-ejemplo.cl"
+  }
+}

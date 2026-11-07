@@ -1,0 +1,12 @@
+{
+  "eventId": "9a1c3e5f-7b2d-4e6f-8a0b-2c4d6e8f0a12",
+  "eventType": "ReportValidated",
+  "schemaVersion": 1,
+  "occurredAt": "2026-11-07T19:00:00.000Z",
+  "correlationId": "req-8d2e3f",
+  "payload": {
+    "reportId": "report_01",
+    "normalizedDomain": "ofertas-ejemplo.cl",
+    "validatedAt": "2026-11-07T19:00:00.000Z"
+  }
+}

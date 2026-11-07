@@ -1,0 +1,9 @@
+{
+  "requestId": "6c8e0a2b-4d6f-4b8c-8e2a-4f6b8d0c2e34",
+  "operation": "ListNotifications",
+  "schemaVersion": 1,
+  "sentAt": "2026-11-07T19:05:00.000Z",
+  "correlationId": "gql-5a7b9c",
+  "actor": { "userId": "user_01", "role": "user" },
+  "payload": { "limit": 20, "unreadOnly": true }
+}

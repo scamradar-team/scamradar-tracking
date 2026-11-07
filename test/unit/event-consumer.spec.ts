@@ -1,0 +1,67 @@
+import { ContractValidator } from '../../src/messaging/contract-validator';
+import { decideEvent, EventConsumer, type EventHandler } from '../../src/messaging/event-consumer';
+import { buildAnalysisCompleted, buildReportValidated } from '../support/builders';
+import { FakeChannel, MemoryLogger } from '../support/fake-channel';
+
+const validator = new ContractValidator();
+const okHandler: EventHandler = async () => undefined;
+const toBuffer = (value: object) => Buffer.from(JSON.stringify(value));
+
+describe('decideEvent', () => {
+  it('confirma un evento válido después de procesarlo', async () => {
+    const handler = jest.fn(okHandler);
+    const event = buildReportValidated();
+    await expect(decideEvent(toBuffer(event), validator, handler)).resolves.toEqual({ action: 'ack' });
+    expect(handler).toHaveBeenCalledWith(event);
+  });
+
+  it.each([
+    ['JSON inválido', Buffer.from('{')],
+    ['sobre inválido', toBuffer({ ...buildReportValidated(), eventId: 'no-uuid' })],
+    ['versión no soportada', toBuffer({ ...buildReportValidated(), schemaVersion: 2 })],
+    ['payload inválido', toBuffer({ ...buildAnalysisCompleted(), payload: { caseId: 'c' } })],
+  ])('rechaza sin reintentar: %s', async (_name, body) => {
+    const handler = jest.fn(okHandler);
+    const decision = await decideEvent(body, validator, handler);
+    expect(decision.action).toBe('reject');
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('pide reintento ante un error del manejador', async () => {
+    const failing: EventHandler = async () => {
+      throw new Error('base no disponible');
+    };
+    await expect(decideEvent(toBuffer(buildReportValidated()), validator, failing)).resolves.toEqual({
+      action: 'retry',
+      reason: 'base no disponible',
+    });
+  });
+});
+
+describe('EventConsumer', () => {
+  async function setup(handler: EventHandler = okHandler) {
+    const channel = new FakeChannel();
+    const consumer = new EventConsumer(channel.asChannel(), validator, handler, new MemoryLogger());
+    await consumer.start(5);
+    return { channel, consumer };
+  }
+
+  it('hace ack, nack sin reencolar o nack con reencolado según la decisión', async () => {
+    let fail = false;
+    const { channel } = await setup(async () => {
+      if (fail) throw new Error('temporal');
+    });
+    await channel.deliver(buildReportValidated(), { messageId: 'e1' });
+    await channel.deliver(Buffer.from('x'), { messageId: 'e2' });
+    fail = true;
+    await channel.deliver(buildReportValidated(), {});
+    expect(channel.acked).toHaveLength(1);
+    expect(channel.nacked.map((n) => n.requeue)).toEqual([false, true]);
+  });
+
+  it('cancela el consumidor al detenerse', async () => {
+    const { channel, consumer } = await setup();
+    await consumer.stop();
+    expect(channel.cancelled).toEqual(['tag-1']);
+  });
+});

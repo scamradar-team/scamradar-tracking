@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scamradar:contracts:v1:common:rpc-response",
+  "title": "RpcResponse",
+  "description": "Respuesta de tracking a una petición RPC. Se envía a la cola indicada en reply_to.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["requestId", "correlationId", "schemaVersion", "status"],
+  "properties": {
+    "requestId": { "type": "string", "minLength": 1 },
+    "correlationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "status": { "type": "string", "enum": ["ok", "error"] },
+    "data": { "type": "object" },
+    "error": { "$ref": "urn:scamradar:contracts:v1:common:error" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "ok" } } },
+      "then": { "required": ["data"], "not": { "required": ["error"] } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "error" } } },
+      "then": { "required": ["error"], "not": { "required": ["data"] } }
+    }
+  ]
+}

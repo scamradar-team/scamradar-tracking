@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scamradar:contracts:v1:events:report-validated",
+  "title": "ReportValidated v1 (payload)",
+  "description": "Publicado por scamradar-reports cuando un administrador valida un reporte. Routing key: report.validated.v1. Los reportes descartados no generan este evento.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reportId", "normalizedDomain", "validatedAt"],
+  "properties": {
+    "reportId": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "normalizedDomain": { "$ref": "urn:scamradar:contracts:v1:common:normalized-domain" },
+    "validatedAt": { "type": "string", "format": "date-time" }
+  }
+}
