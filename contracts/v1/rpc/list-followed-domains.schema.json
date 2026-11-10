@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scamradar:contracts:v1:rpc:list-followed-domains",
+  "title": "ListFollowedDomains v1",
+  "description": "Dominios seguidos por el sujeto, del más reciente al más antiguo. GraphQL: followedDomains.",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "page": {
+          "$ref": "urn:scamradar:contracts:v1:common:page#/$defs/input"
+        }
+      }
+    },
+    "followedDomain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "domain",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "domain": {
+          "$ref": "urn:scamradar:contracts:v1:common:domain"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodes",
+        "pageInfo"
+      ],
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/followedDomain"
+          }
+        },
+        "pageInfo": {
+          "$ref": "urn:scamradar:contracts:v1:common:page#/$defs/info"
+        }
+      }
+    }
+  }
+}

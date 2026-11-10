@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "requestId": "6a8c0e2b-4d6f-4b8c-8e2a-4f6b8d0c2e30",
+  "operation": "UnfollowDomain",
+  "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
+  "deadlineAt": "2026-11-09T22:00:05Z",
+  "identity": {
+    "subjectId": "account-demo-1",
+    "role": "USER",
+    "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
+    "authVersion": 1
+  },
+  "payload": {
+    "domain": "tienda.example.test"
+  }
+}

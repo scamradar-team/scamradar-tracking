@@ -16,6 +16,8 @@ const EVENT_PAYLOADS: Record<EventType, string> = {
 
 const RPC_SCHEMAS: Record<RpcOperation, string> = {
   FollowDomain: `${URN}:rpc:follow-domain`,
+  UnfollowDomain: `${URN}:rpc:unfollow-domain`,
+  ListFollowedDomains: `${URN}:rpc:list-followed-domains`,
   ListNotifications: `${URN}:rpc:list-notifications`,
   MarkNotificationRead: `${URN}:rpc:mark-notification-read`,
 };

@@ -1,19 +1,23 @@
 {
-  "requestId": "6c8e0a2b-4d6f-4b8c-8e2a-4f6b8d0c2e34",
-  "correlationId": "gql-5a7b9c",
   "schemaVersion": 1,
-  "status": "ok",
+  "requestId": "8c0e2a4d-6f8b-4dae-8a4c-6b8d0f2a4c52",
+  "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
   "data": {
-    "items": [
+    "nodes": [
       {
-        "notificationId": "ntf_01",
+        "id": "notification-demo-1",
         "type": "DOMAIN_REPORT_VALIDATED",
-        "message": "Se validó un reporte sobre un dominio que sigues.",
-        "normalizedDomain": "ofertas-ejemplo.cl",
-        "createdAt": "2026-11-07T19:00:01.000Z",
+        "domain": "tienda.example.test",
+        "caseId": null,
+        "message": "Hay un nuevo reporte validado para un dominio seguido.",
+        "createdAt": "2026-11-09T22:00:00Z",
         "readAt": null
       }
     ],
-    "nextCursor": null
-  }
+    "pageInfo": {
+      "endCursor": null,
+      "hasNextPage": false
+    }
+  },
+  "error": null
 }

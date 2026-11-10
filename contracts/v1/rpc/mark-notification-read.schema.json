@@ -2,23 +2,38 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:scamradar:contracts:v1:rpc:mark-notification-read",
   "title": "MarkNotificationRead v1",
-  "description": "Marca como leída una notificación del actor. Idempotente. Si la notificación no existe o pertenece a otro usuario responde NOT_FOUND, sin distinguir ambos casos.",
+  "description": "Marca como leída una notificación del sujeto; conserva el primer readAt. NOT_FOUND si no existe o es ajena. GraphQL: markNotificationRead.",
   "$defs": {
     "request": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["notificationId"],
+      "required": [
+        "id"
+      ],
       "properties": {
-        "notificationId": { "type": "string", "minLength": 1, "maxLength": 64 }
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
       }
     },
     "response": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["notificationId", "readAt"],
+      "required": [
+        "id",
+        "readAt"
+      ],
       "properties": {
-        "notificationId": { "type": "string", "minLength": 1 },
-        "readAt": { "type": "string", "format": "date-time" }
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       }
     }
   }

@@ -6,26 +6,32 @@ peticiones y eventos ya validados desde `src/messaging`.
 ## Archivos
 
 ### domain-normalizer.ts
-- `normalizeDomain(input)`: convierte un dominio o URL al formato normalizado del contrato
-  (minúsculas, sin esquema/puerto/ruta/`www.`, punycode). Retorna `null` si no es un dominio válido
-  o es una IP. No resuelve DNS ni visita el sitio.
+- `normalizeDomain(input)`: aplica la regla del contrato GraphQL (minúsculas, IDNA, sin punto final).
+  Retorna `null` ante URLs, rutas, puertos, credenciales, IP o hostnames inválidos. No elimina `www.`.
+  Se prueba con los vectores compartidos de `contracts/v1/examples/`.
+
+### cursor.ts
+- `encodeCursor(position, scope)` / `decodeCursor(cursor, scope)`: cursor opaco ligado a sujeto,
+  operación y filtros (no expone el `subjectId`); uno ajeno o inválido lanza `BAD_USER_INPUT`.
+- `compareDesc` (orden por fecha e id descendentes) y `sliceAfter(sorted, first, after)`.
 
 ### tracking.store.ts
-- `TrackingStore`: puerto de persistencia (`followDomain`, `listNotifications`,
-  `markNotificationRead`, `findSubscribers`, `addNotification`).
-- `Subscription`, `StoredNotification`, `NotificationPage`; token `TRACKING_STORE`.
+- `TrackingStore`: puerto de persistencia. Suscripciones (`followDomain`, `unfollowDomain`,
+  `listFollowedDomains`), notificaciones (`listNotifications`, `markNotificationRead`),
+  `findSubscribers`, `applyEvent(eventId, notifications)` (atómico, deduplica por `eventId`) y
+  `findProcessedResponse`/`saveProcessedResponse` (idempotencia de mutaciones). Las listas se paginan en origen.
+- `Subscription`, `StoredNotification`; token `TRACKING_STORE`.
 
 ### in-memory-tracking.store.ts
-- `InMemoryTrackingStore`: implementación **temporal** en memoria. Se reemplaza por Prisma +
-  PostgreSQL en SR-T011. Los datos se pierden al reiniciar.
+- `InMemoryTrackingStore(now?)`: implementación **temporal** en memoria. Se reemplaza por Prisma +
+  PostgreSQL en SR-T011. Los datos se pierden al reiniciar. Conserva respuestas procesadas 24 h.
 
 ### tracking-rpc.handlers.ts
 - `TrackingRpcHandlers(store).handle(request)`: ejecuta `FollowDomain` (idempotente),
-  `ListNotifications` (solo del actor, recientes primero, paginado) y `MarkNotificationRead`
-  (`NOT_FOUND` si no existe o es de otro usuario). Usa siempre `actor.userId`.
+  `UnfollowDomain` (`removed`), `ListFollowedDomains` y `ListNotifications` (paginadas con cursor) y
+  `MarkNotificationRead` (conserva el primer `readAt`; `NOT_FOUND` si es ajena). Usa siempre `identity.subjectId`.
 
 ### tracking-event.handler.ts
-- `TrackingEventHandler(store).handle(event)`:
-  - `AnalysisCompleted` → notificación `ANALYSIS_COMPLETED` al dueño del caso.
+- `TrackingEventHandler(store).handle(event)` → `false` si el evento ya se procesó:
+  - `AnalysisCompleted` → notificación `ANALYSIS_COMPLETED` solo al `subjectId` (dominio puede ser nulo).
   - `ReportValidated` → notificación `DOMAIN_REPORT_VALIDATED` a cada seguidor del dominio.
-  - Sin deduplicación persistente por `eventId` todavía (SR-T011).

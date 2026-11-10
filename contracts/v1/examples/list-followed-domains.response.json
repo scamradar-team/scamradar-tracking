@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "requestId": "7b9d1f3c-5e7a-4c9d-9f3b-5a7c9e1d3f41",
+  "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
+  "data": {
+    "nodes": [
+      {
+        "id": "follow-demo-1",
+        "domain": "tienda.example.test",
+        "createdAt": "2026-11-09T22:00:00Z"
+      }
+    ],
+    "pageInfo": {
+      "endCursor": null,
+      "hasNextPage": false
+    }
+  },
+  "error": null
+}

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "requestId": "6a8c0e2b-4d6f-4b8c-8e2a-4f6b8d0c2e30",
+  "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
+  "data": {
+    "domain": "tienda.example.test",
+    "removed": true
+  },
+  "error": null
+}

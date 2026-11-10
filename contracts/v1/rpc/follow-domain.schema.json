@@ -2,31 +2,25 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:scamradar:contracts:v1:rpc:follow-domain",
   "title": "FollowDomain v1",
-  "description": "Suscribe al actor a un dominio. Idempotente: repetirla devuelve la suscripción existente.",
+  "description": "Sigue un dominio. Idempotente por sujeto y dominio: repetirla devuelve la suscripción existente. GraphQL: followDomain.",
   "$defs": {
     "request": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["domain"],
+      "required": [
+        "domain"
+      ],
       "properties": {
         "domain": {
-          "description": "Dominio o URL ingresada por el usuario; tracking la normaliza.",
+          "description": "Hostname ingresado; tracking lo normaliza (minúsculas, IDNA, sin punto final) y rechaza URLs, puertos e IP.",
           "type": "string",
           "minLength": 1,
-          "maxLength": 2048
+          "maxLength": 253
         }
       }
     },
     "response": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["subscriptionId", "normalizedDomain", "createdAt", "alreadyFollowing"],
-      "properties": {
-        "subscriptionId": { "type": "string", "minLength": 1 },
-        "normalizedDomain": { "$ref": "urn:scamradar:contracts:v1:common:normalized-domain" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "alreadyFollowing": { "type": "boolean" }
-      }
+      "$ref": "urn:scamradar:contracts:v1:rpc:list-followed-domains#/$defs/followedDomain"
     }
   }
 }

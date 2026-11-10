@@ -1,9 +1,16 @@
 {
+  "schemaVersion": 1,
   "requestId": "5b7d9f1a-3c5e-4a7b-9d1f-3e5a7c9b1d23",
   "operation": "FollowDomain",
-  "schemaVersion": 1,
-  "sentAt": "2026-11-07T18:31:00.000Z",
-  "correlationId": "gql-4f6a8b",
-  "actor": { "userId": "user_01", "role": "user" },
-  "payload": { "domain": "https://www.Ofertas-Ejemplo.cl/promo?id=1" }
+  "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
+  "deadlineAt": "2026-11-09T22:00:05Z",
+  "identity": {
+    "subjectId": "account-demo-1",
+    "role": "USER",
+    "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
+    "authVersion": 1
+  },
+  "payload": {
+    "domain": "tienda.example.test"
+  }
 }

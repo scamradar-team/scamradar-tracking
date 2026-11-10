@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:scamradar:contracts:v1:common:error",
   "title": "RpcError",
-  "description": "Error controlado. El mensaje es apto para mostrarse y no incluye detalles internos.",
+  "description": "Error de negocio sin trazas ni texto interno. El BFF lo traduce al código público de GraphQL.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["code", "message"],
+  "required": ["code", "retryable"],
   "properties": {
     "code": {
       "type": "string",
-      "enum": ["VALIDATION_ERROR", "UNSUPPORTED_OPERATION", "UNSUPPORTED_VERSION", "NOT_FOUND", "FORBIDDEN", "INTERNAL_ERROR"]
+      "enum": ["BAD_USER_INPUT", "NOT_FOUND", "FORBIDDEN", "CONFLICT", "UNSUPPORTED_OPERATION", "UNSUPPORTED_VERSION", "SERVICE_UNAVAILABLE", "INTERNAL_ERROR"]
     },
-    "message": { "type": "string", "maxLength": 300 }
+    "retryable": { "type": "boolean" }
   }
 }

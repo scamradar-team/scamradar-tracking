@@ -1,38 +1,43 @@
-import type { NotificationView } from '../messaging/messages';
+import type { NotificationView, RpcResponse } from '../messaging/messages';
+import type { CursorPosition } from './cursor';
 
-/** Suscripción de un usuario a un dominio normalizado. */
+/** Suscripción de un sujeto a un dominio normalizado. */
 export interface Subscription {
-  subscriptionId: string;
-  userId: string;
-  normalizedDomain: string;
+  id: string;
+  subjectId: string;
+  domain: string;
   createdAt: string;
 }
 
-/** Notificación interna guardada para un usuario. */
+/** Notificación interna guardada para un sujeto. */
 export interface StoredNotification extends NotificationView {
-  userId: string;
-}
-
-export interface NotificationPage {
-  items: StoredNotification[];
-  nextCursor: string | null;
+  subjectId: string;
 }
 
 /**
- * Puerto de persistencia de tracking. La implementación definitiva con Prisma y PostgreSQL
- * corresponde a SR-T011; mientras tanto se usa InMemoryTrackingStore.
+ * Puerto de persistencia de tracking. Las listas se paginan en origen: devuelven como máximo
+ * `first + 1` elementos posteriores a `after`, en orden de fecha e id descendentes.
+ * La implementación con Prisma y PostgreSQL corresponde a SR-T011.
  */
 export interface TrackingStore {
   /** Crea la suscripción o devuelve la existente; `created` indica si es nueva. */
-  followDomain(userId: string, normalizedDomain: string): Promise<{ subscription: Subscription; created: boolean }>;
-  /** Lista notificaciones del usuario, de la más reciente a la más antigua. */
-  listNotifications(userId: string, limit: number, cursor: string | undefined, unreadOnly: boolean): Promise<NotificationPage>;
-  /** Marca como leída una notificación del usuario; null si no existe o es de otro usuario. */
-  markNotificationRead(userId: string, notificationId: string): Promise<StoredNotification | null>;
-  /** Usuarios que siguen el dominio indicado. */
-  findSubscribers(normalizedDomain: string): Promise<string[]>;
-  /** Guarda una notificación nueva. */
-  addNotification(notification: StoredNotification): Promise<void>;
+  followDomain(subjectId: string, domain: string): Promise<{ subscription: Subscription; created: boolean }>;
+  /** Elimina la suscripción; false si no existía. */
+  unfollowDomain(subjectId: string, domain: string): Promise<boolean>;
+  listFollowedDomains(subjectId: string, first: number, after?: CursorPosition): Promise<Subscription[]>;
+  listNotifications(subjectId: string, first: number, after: CursorPosition | undefined, unreadOnly: boolean): Promise<StoredNotification[]>;
+  /** Marca como leída conservando el primer readAt; null si no existe o es de otro sujeto. */
+  markNotificationRead(subjectId: string, id: string): Promise<StoredNotification | null>;
+  /** Sujetos que siguen el dominio. */
+  findSubscribers(domain: string): Promise<string[]>;
+  /**
+   * Registra el consumo de un evento junto con sus notificaciones, de forma atómica.
+   * @returns false si el evento ya se había procesado (no crea duplicados).
+   */
+  applyEvent(eventId: string, notifications: StoredNotification[]): Promise<boolean>;
+  /** Respuesta ya entregada para una mutación (deduplicación por sujeto y requestId). */
+  findProcessedResponse(subjectId: string, requestId: string): Promise<RpcResponse | null>;
+  saveProcessedResponse(subjectId: string, requestId: string, response: RpcResponse): Promise<void>;
 }
 
 export const TRACKING_STORE = Symbol('TRACKING_STORE');

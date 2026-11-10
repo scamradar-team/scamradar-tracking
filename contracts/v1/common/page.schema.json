@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scamradar:contracts:v1:common:page",
+  "title": "Paginación",
+  "description": "Equivalente interno de PageInput y PageInfo del contrato GraphQL.",
+  "$defs": {
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "first": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 },
+        "after": { "type": "string", "minLength": 1, "maxLength": 512 }
+      }
+    },
+    "info": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["endCursor", "hasNextPage"],
+      "properties": {
+        "endCursor": { "type": ["string", "null"] },
+        "hasNextPage": { "type": "boolean" }
+      }
+    }
+  }
+}

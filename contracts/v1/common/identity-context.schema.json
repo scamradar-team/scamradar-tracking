@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scamradar:contracts:v1:common:identity-context",
+  "title": "IdentityContextV1",
+  "description": "Contexto de identidad construido por el BFF desde el JWT verificado (scamradar-bff/docs/authorization.md). Nunca proviene del cliente.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["subjectId", "role", "correlationId", "authVersion"],
+  "properties": {
+    "subjectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "role": { "type": "string", "enum": ["USER", "ADMIN"] },
+    "correlationId": { "type": "string", "format": "uuid" },
+    "authVersion": { "const": 1 }
+  }
+}

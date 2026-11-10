@@ -1,32 +1,25 @@
 import { domainToASCII } from 'node:url';
 
 const NORMALIZED_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/;
+const FORBIDDEN_CHARACTERS = /[\s/\\:@?#[\]]/;
+const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const MAX_DOMAIN_LENGTH = 253;
 
 /**
- * Normaliza un dominio o URL ingresada por el usuario según contracts/README.md.
- * Ejemplo: "https://www.Ofertas-Ejemplo.cl/promo" -> "ofertas-ejemplo.cl".
- * No resuelve DNS ni visita el sitio.
- * @param input dominio o URL.
- * @returns el dominio normalizado, o null si no es un dominio válido (incluye direcciones IP).
+ * Normaliza un hostname según el contrato del BFF (scamradar-bff/contracts/README.md):
+ * minúsculas, IDNA (punycode) y sin punto final. No elimina "www." ni acepta URLs.
+ * Los vectores compartidos están en contracts/v1/examples/domain-normalization.vectors.json.
+ * @param input hostname ingresado.
+ * @returns el dominio normalizado, o null si incluye esquema, ruta, puerto, credenciales, es una IP
+ *          o no es un hostname válido. No resuelve DNS ni visita el sitio.
  */
 export function normalizeDomain(input: string): string | null {
   const trimmed = input.trim();
-  if (trimmed.length === 0) return null;
+  if (trimmed.length === 0 || FORBIDDEN_CHARACTERS.test(trimmed)) return null;
 
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
-  let hostname: string;
-  try {
-    hostname = new URL(withScheme).hostname;
-  } catch {
-    return null;
-  }
-
-  let host = domainToASCII(hostname).toLowerCase().replace(/\.$/, '');
-  if (host.startsWith('www.')) host = host.slice(4);
-
-  if (host.length === 0 || host.length > MAX_DOMAIN_LENGTH) return null;
-  if (!NORMALIZED_DOMAIN.test(host)) return null;
-  if (/^[0-9.]+$/.test(host)) return null;
-  return host;
+  const withoutDot = trimmed.endsWith('.') ? trimmed.slice(0, -1) : trimmed;
+  const ascii = domainToASCII(withoutDot.toLowerCase());
+  if (!ascii || ascii.length > MAX_DOMAIN_LENGTH) return null;
+  if (IPV4.test(ascii) || !NORMALIZED_DOMAIN.test(ascii)) return null;
+  return ascii;
 }

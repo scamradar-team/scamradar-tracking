@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "requestId": "9d1f3b5e-7a9c-4ebf-9b5d-7c9e1a3b5d63",
+  "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
+  "data": {
+    "id": "notification-demo-1",
+    "readAt": "2026-11-09T22:01:00Z"
+  },
+  "error": null
+}

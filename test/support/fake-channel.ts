@@ -21,6 +21,10 @@ export class FakeChannel {
 
   async prefetch(): Promise<void> {}
 
+  async assertQueue(queue: string) {
+    return { queue: queue || 'amq.gen-respuestas', messageCount: 0, consumerCount: 0 };
+  }
+
   async consume(_queue: string, onMessage: (msg: ConsumeMessage | null) => void) {
     this.onMessage = onMessage;
     return { consumerTag: 'tag-1' };
@@ -53,7 +57,7 @@ export class FakeChannel {
     const body = Buffer.isBuffer(content) ? content : Buffer.from(JSON.stringify(content));
     this.onMessage?.({ content: body, properties, fields: {} } as unknown as ConsumeMessage);
     await new Promise((resolve) => setImmediate(resolve));
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 5));
   }
 
   asChannel(): Channel {

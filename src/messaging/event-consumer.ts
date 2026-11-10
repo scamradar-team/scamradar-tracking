@@ -5,7 +5,7 @@ import type { ProcessorLogger } from './rpc-request.processor';
 import { Queues } from './topology';
 
 /** Procesa un evento ya validado. Debe terminar solo después de persistir su efecto. */
-export type EventHandler = (event: EventEnvelope) => Promise<void>;
+export type EventHandler = (event: EventEnvelope) => Promise<unknown>;
 
 /** Decisión sobre un mensaje recibido. */
 export type EventDecision = { action: 'ack' } | { action: 'reject'; reason: string } | { action: 'retry'; reason: string };
@@ -38,9 +38,17 @@ export async function decideEvent(body: Buffer, validator: ContractValidator, ha
 }
 
 /**
+ * Espera antes de reencolar un evento fallido (backoff exponencial con tope).
+ * @param deliveryCount entregas previas informadas por RabbitMQ (cabecera x-delivery-count).
+ */
+export function retryDelayMs(deliveryCount: number): number {
+  return Math.min(250 * 2 ** deliveryCount, 2000);
+}
+
+/**
  * Consumidor de `tracking.events`. Confirma tras procesar, envía mensajes inválidos a la cola de
- * errores y reencola errores transitorios; la cola quorum limita las entregas (x-delivery-limit).
- * La deduplicación persistente por eventId corresponde a SR-T011.
+ * errores y reencola errores transitorios con backoff; la cola quorum limita a 3 los reintentos
+ * (x-delivery-limit). El manejador deduplica por eventId.
  */
 export class EventConsumer {
   private consumerTag?: string;
@@ -50,6 +58,7 @@ export class EventConsumer {
     private readonly validator: ContractValidator,
     private readonly handler: EventHandler,
     private readonly logger: ProcessorLogger,
+    private readonly delay: (deliveryCount: number) => number = retryDelayMs,
   ) {}
 
   async start(prefetch: number): Promise<void> {
@@ -74,7 +83,9 @@ export class EventConsumer {
       this.logger.warn(`Evento ${id} rechazado: ${decision.reason}`);
       this.channel.nack(msg, false, false);
     } else {
-      this.logger.warn(`Evento ${id} se reintentará: ${decision.reason}`);
+      const deliveries = Number(msg.properties.headers?.['x-delivery-count'] ?? 0);
+      this.logger.warn(`Evento ${id} se reintentará (entregas previas: ${deliveries}): ${decision.reason}`);
+      await new Promise((resolve) => setTimeout(resolve, this.delay(deliveries)));
       this.channel.nack(msg, false, true);
     }
   }

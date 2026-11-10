@@ -1,9 +1,19 @@
 {
-  "requestId": "6c8e0a2b-4d6f-4b8c-8e2a-4f6b8d0c2e34",
-  "operation": "ListNotifications",
   "schemaVersion": 1,
-  "sentAt": "2026-11-07T19:05:00.000Z",
-  "correlationId": "gql-5a7b9c",
-  "actor": { "userId": "user_01", "role": "user" },
-  "payload": { "limit": 20, "unreadOnly": true }
+  "requestId": "8c0e2a4d-6f8b-4dae-8a4c-6b8d0f2a4c52",
+  "operation": "ListNotifications",
+  "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
+  "deadlineAt": "2026-11-09T22:00:05Z",
+  "identity": {
+    "subjectId": "account-demo-1",
+    "role": "USER",
+    "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
+    "authVersion": 1
+  },
+  "payload": {
+    "page": {
+      "first": 20
+    },
+    "unreadOnly": true
+  }
 }

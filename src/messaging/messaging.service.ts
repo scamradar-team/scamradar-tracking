@@ -37,7 +37,12 @@ export class MessagingService implements OnApplicationBootstrap, OnApplicationSh
     await setupChannel.close();
 
     const rpcHandlers = new TrackingRpcHandlers(this.store);
-    this.rpcServer = new RpcServer(await this.connection.createChannel(), validator, (req) => rpcHandlers.handle(req), this.logger);
+    this.rpcServer = new RpcServer(await this.connection.createChannel(), {
+      validator,
+      handler: (req) => rpcHandlers.handle(req),
+      logger: this.logger,
+      dedup: this.store,
+    });
     await this.rpcServer.start(this.config.prefetch);
 
     const eventHandler = new TrackingEventHandler(this.store);

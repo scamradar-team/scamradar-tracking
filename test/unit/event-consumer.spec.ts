@@ -1,5 +1,5 @@
 import { ContractValidator } from '../../src/messaging/contract-validator';
-import { decideEvent, EventConsumer, type EventHandler } from '../../src/messaging/event-consumer';
+import { decideEvent, EventConsumer, retryDelayMs, type EventHandler } from '../../src/messaging/event-consumer';
 import { buildAnalysisCompleted, buildReportValidated } from '../support/builders';
 import { FakeChannel, MemoryLogger } from '../support/fake-channel';
 
@@ -20,6 +20,7 @@ describe('decideEvent', () => {
     ['sobre inválido', toBuffer({ ...buildReportValidated(), eventId: 'no-uuid' })],
     ['versión no soportada', toBuffer({ ...buildReportValidated(), schemaVersion: 2 })],
     ['payload inválido', toBuffer({ ...buildAnalysisCompleted(), payload: { caseId: 'c' } })],
+    ['dominio con URL', toBuffer(buildReportValidated('https://tienda.cl'))],
   ])('rechaza sin reintentar: %s', async (_name, body) => {
     const handler = jest.fn(okHandler);
     const decision = await decideEvent(body, validator, handler);
@@ -41,7 +42,7 @@ describe('decideEvent', () => {
 describe('EventConsumer', () => {
   async function setup(handler: EventHandler = okHandler) {
     const channel = new FakeChannel();
-    const consumer = new EventConsumer(channel.asChannel(), validator, handler, new MemoryLogger());
+    const consumer = new EventConsumer(channel.asChannel(), validator, handler, new MemoryLogger(), () => 0);
     await consumer.start(5);
     return { channel, consumer };
   }
@@ -63,5 +64,11 @@ describe('EventConsumer', () => {
     const { channel, consumer } = await setup();
     await consumer.stop();
     expect(channel.cancelled).toEqual(['tag-1']);
+  });
+});
+
+describe('retryDelayMs', () => {
+  it('crece exponencialmente con tope de 2 s', () => {
+    expect([0, 1, 2, 3, 10].map(retryDelayMs)).toEqual([250, 500, 1000, 2000, 2000]);
   });
 });

@@ -5,7 +5,7 @@ import { buildReportValidated } from '../support/builders';
 import { MemoryLogger } from '../support/fake-channel';
 import { startBroker, stopBroker, waitFor, type BrokerEnv } from './broker';
 
-const actor = { userId: 'user_ev', role: 'user' as const };
+const caller = { subjectId: 'cuenta-ev', role: 'USER' as const };
 
 describe('Eventos por RabbitMQ real', () => {
   let env: BrokerEnv;
@@ -19,7 +19,7 @@ describe('Eventos por RabbitMQ real', () => {
   });
 
   it('ReportValidated publicado con confirmación genera una notificación consultable por RPC', async () => {
-    await env.client.request('FollowDomain', actor, { domain: 'estafa-ejemplo.cl' });
+    await env.client.request('FollowDomain', caller, { domain: 'estafa-ejemplo.cl' });
     const event = buildReportValidated('estafa-ejemplo.cl');
     env.publisher.publish(Exchanges.events, RoutingKeys.reportValidated, Buffer.from(JSON.stringify(event)), {
       persistent: true,
@@ -28,19 +28,24 @@ describe('Eventos por RabbitMQ real', () => {
       correlationId: event.correlationId,
       contentType: 'application/json',
     });
+    // El mismo evento entregado dos veces no debe duplicar la notificación.
+    env.publisher.publish(Exchanges.events, RoutingKeys.reportValidated, Buffer.from(JSON.stringify(event)), { persistent: true });
     await env.publisher.waitForConfirms();
 
     const notification = await waitFor(async () => {
-      const response = await env.client.request('ListNotifications', actor, { unreadOnly: true });
-      const items = response.status === 'ok' ? (response.data.items as { notificationId: string }[]) : [];
-      return items[0];
+      const response = await env.client.request('ListNotifications', caller, { unreadOnly: true });
+      const nodes = (response.data?.nodes ?? []) as { id: string }[];
+      return nodes[0];
     });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const all = await env.client.request('ListNotifications', caller, {});
+    expect(all.data?.nodes).toHaveLength(1);
 
-    const read = await env.client.request('MarkNotificationRead', actor, { notificationId: notification.notificationId });
-    expect(read).toMatchObject({ status: 'ok', data: { notificationId: notification.notificationId } });
+    const read = await env.client.request('MarkNotificationRead', caller, { id: notification.id });
+    expect(read).toMatchObject({ error: null, data: { id: notification.id } });
 
-    const other = await env.client.request('MarkNotificationRead', { userId: 'otro', role: 'user' }, { notificationId: notification.notificationId });
-    expect(other).toMatchObject({ status: 'error', error: { code: 'NOT_FOUND' } });
+    const other = await env.client.request('MarkNotificationRead', { subjectId: 'otra', role: 'USER' }, { id: notification.id });
+    expect(other).toMatchObject({ data: null, error: { code: 'NOT_FOUND' } });
   });
 
   it('un evento inválido termina en la cola de errores', async () => {
@@ -62,7 +67,7 @@ describe('Eventos por RabbitMQ real', () => {
     const failing = new EventConsumer(await env.connection.createChannel(), new ContractValidator(), async () => {
       attempts += 1;
       throw new Error('fallo simulado');
-    }, new MemoryLogger());
+    }, new MemoryLogger(), () => 10);
     await failing.start(1);
 
     const event = buildReportValidated('reintento.cl');

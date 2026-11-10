@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "requestId": "7b9d1f3c-5e7a-4c9d-9f3b-5a7c9e1d3f41",
+  "operation": "ListFollowedDomains",
+  "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
+  "deadlineAt": "2026-11-09T22:00:05Z",
+  "identity": {
+    "subjectId": "account-demo-1",
+    "role": "USER",
+    "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
+    "authVersion": 1
+  },
+  "payload": {
+    "page": {
+      "first": 20
+    }
+  }
+}

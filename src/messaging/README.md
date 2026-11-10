@@ -11,9 +11,9 @@ para que los mensajes sigan exactamente `contracts/v1` y otros lenguajes puedan 
 - `assertTopology(channel)`: declara exchanges, colas (quorum para eventos), bindings y DLX. Idempotente.
 
 ### messages.ts
-Tipos TypeScript equivalentes a los esquemas (`EventEnvelope`, `RpcRequest`, `RpcResponse`,
-payloads de cada operación) y `RpcFailure(code, message)`, error de negocio que se traduce a
-una respuesta con `status: "error"`.
+Tipos TypeScript equivalentes a los esquemas (`IdentityContext`, `EventEnvelope`, `RpcRequest`,
+`RpcResponse`, `Connection`, vistas de cada operación), `RPC_OPERATIONS`, `MUTATING_OPERATIONS` y
+`RpcFailure(code, message, retryable)`, error de negocio que se traduce a `error: { code, retryable }`.
 
 ### contract-validator.ts
 - `ContractValidator`: carga y compila con Ajv (draft 2020-12) todos los esquemas de `contracts/v1`.
@@ -28,26 +28,33 @@ una respuesta con `status: "error"`.
 - `redactUrl(url)`: oculta credenciales para registrar la URL.
 
 ### rpc-request.processor.ts
-- `processRpcRequest(body, amqpCorrelationId, validator, handler, logger)`: valida JSON, sobre,
-  coincidencia `requestId` = `correlation_id`, versión y payload; ejecuta el `handler` y devuelve
-  siempre un `RpcResponse` (nunca lanza). Errores inesperados → `INTERNAL_ERROR` sin detalles internos.
+- `processRpcRequest(body, amqpCorrelationId, deps)`: valida JSON, sobre, identidad, coincidencia
+  `requestId` = `correlation_id`, versión, operación y payload; ejecuta el `handler` y devuelve un
+  `RpcResponse` (`data` o `error`). Nunca lanza. Devuelve `null` si la petición venció (`deadlineAt`).
+  - `deps`: `{ validator, handler, logger, dedup, now? }`.
+  - Mutaciones: busca y guarda la respuesta en `dedup` por sujeto y `requestId`.
+  - Errores inesperados → `INTERNAL_ERROR` (`retryable: true`) sin detalles internos.
+- `ResponseDeduplicator`: interfaz que implementa el almacenamiento de tracking.
 
 ### rpc-server.ts
-- `RpcServer(channel, validator, handler, logger)`: consume `tracking.rpc`, responde en `reply_to`
-  con el mismo `correlation_id` y luego hace `ack`. Sin `reply_to` → cola de errores.
+- `RpcServer(channel, deps)`: consume `tracking.rpc`, responde en `reply_to` con el mismo
+  `correlation_id` y luego hace `ack`. Peticiones vencidas: `ack` sin respuesta. Sin `reply_to` → cola de errores.
   - `start(prefetch)` / `stop()`.
 
 ### rpc-client.ts
 - `RpcClient(channel, timeoutMs)`: cliente de referencia (pruebas y guía para el BFF).
-  - `start()`: escucha en `amq.rabbitmq.reply-to` (direct reply-to).
-  - `request(operation, actor, payload, correlationId?)`: publica y espera la respuesta.
-  - `send(request)`: envía un sobre ya armado.
+  - `start()`: crea una cola de respuestas privada y exclusiva.
+  - `request(operation, caller, payload, correlationId?)`: arma el sobre (identidad, `deadlineAt`),
+    publica con `message_id = correlation_id = requestId` y espera la respuesta.
+  - `send(request)`: envía un sobre ya armado (mismo `requestId` para probar idempotencia).
   - `close()`: rechaza pendientes. `pendingCount`: peticiones en espera.
   - Ignora respuestas con `correlation_id` desconocido; lanza `RpcTimeoutError` al vencer el plazo.
 
 ### event-consumer.ts
 - `decideEvent(body, validator, handler)`: decide `ack`, `reject` (inválido → DLQ) o `retry`.
-- `EventConsumer(channel, validator, handler, logger)`: consume `tracking.events` aplicando esa decisión.
+- `retryDelayMs(deliveryCount)`: backoff 250 ms × 2ⁿ con tope de 2 s.
+- `EventConsumer(channel, validator, handler, logger, delay?)`: consume `tracking.events` aplicando
+  esa decisión; antes de reencolar espera según la cabecera `x-delivery-count`.
 
 ### messaging.service.ts
 - `MessagingService` (Nest): en `onApplicationBootstrap` conecta, declara la topología e inicia
