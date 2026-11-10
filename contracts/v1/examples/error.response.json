@@ -1,7 +1,10 @@
 {
-  "requestId": "7d9f1b3c-5e7a-4c9d-9f3b-5a7c9e1d3f45",
-  "correlationId": "gql-6b8c0d",
   "schemaVersion": 1,
-  "status": "error",
-  "error": { "code": "NOT_FOUND", "message": "La notificación no existe." }
+  "requestId": "9d1f3b5e-7a9c-4ebf-9b5d-7c9e1a3b5d63",
+  "correlationId": "12c9d710-8f18-42c8-9459-4b1a69cecc23",
+  "data": null,
+  "error": {
+    "code": "NOT_FOUND",
+    "retryable": false
+  }
 }

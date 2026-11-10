@@ -1,76 +1,86 @@
 import type {
-  FollowDomainRequest,
-  FollowDomainResponse,
-  ListNotificationsRequest,
-  ListNotificationsResponse,
-  MarkNotificationReadRequest,
-  MarkNotificationReadResponse,
+  Connection,
+  FollowedDomainView,
   NotificationView,
+  PageInput,
+  RpcOperation,
   RpcRequest,
 } from '../messaging/messages';
 import { RpcFailure } from '../messaging/messages';
+import { decodeCursor, encodeCursor, type CursorPosition, type CursorScope } from './cursor';
 import { normalizeDomain } from './domain-normalizer';
-import type { StoredNotification, TrackingStore } from './tracking.store';
+import type { StoredNotification, Subscription, TrackingStore } from './tracking.store';
 
-const DEFAULT_LIMIT = 20;
+const DEFAULT_PAGE_SIZE = 20;
 
-function toView({ userId: _owner, ...view }: StoredNotification): NotificationView {
+const toFollowed = (s: Subscription): FollowedDomainView => ({ id: s.id, domain: s.domain, createdAt: s.createdAt });
+
+function toNotification({ subjectId: _owner, ...view }: StoredNotification): NotificationView {
   return view;
+}
+
+function requireDomain(raw: string): string {
+  const domain = normalizeDomain(raw);
+  if (!domain) throw new RpcFailure('BAD_USER_INPUT', 'El dominio no es válido.');
+  return domain;
+}
+
+/** Arma una conexión paginada a partir de `first + 1` elementos ya ordenados. */
+function toConnection<T extends CursorPosition, V>(rows: T[], first: number, scope: CursorScope, map: (row: T) => V): Connection<V> {
+  const page = rows.slice(0, first);
+  const last = page[page.length - 1];
+  return {
+    nodes: page.map(map),
+    pageInfo: { endCursor: last ? encodeCursor(last, scope) : null, hasNextPage: rows.length > first },
+  };
 }
 
 /**
  * Lógica de las operaciones petición/respuesta de tracking.
- * Recibe peticiones ya validadas contra el contrato y usa siempre `actor.userId`
- * (verificado por el BFF), nunca un identificador de usuario enviado en el payload.
+ * Recibe peticiones ya validadas y usa siempre `identity.subjectId` (verificado por el BFF).
  */
 export class TrackingRpcHandlers {
   constructor(private readonly store: TrackingStore) {}
 
-  /**
-   * Ejecuta la operación indicada en la petición.
-   * @returns el objeto `data` de la respuesta.
-   * @throws RpcFailure ante errores de negocio controlados.
-   */
+  /** Ejecuta la operación y devuelve `data`. @throws RpcFailure ante errores de negocio. */
   async handle(request: RpcRequest): Promise<object> {
-    switch (request.operation) {
-      case 'FollowDomain':
-        return this.followDomain(request.actor.userId, request.payload as unknown as FollowDomainRequest);
+    const subjectId = request.identity.subjectId;
+    const payload = request.payload as Record<string, unknown>;
+    switch (request.operation as RpcOperation) {
+      case 'FollowDomain': {
+        const { subscription } = await this.store.followDomain(subjectId, requireDomain(String(payload.domain)));
+        return toFollowed(subscription);
+      }
+      case 'UnfollowDomain': {
+        const domain = requireDomain(String(payload.domain));
+        return { domain, removed: await this.store.unfollowDomain(subjectId, domain) };
+      }
+      case 'ListFollowedDomains':
+        return this.listFollowed(subjectId, (payload.page ?? {}) as PageInput);
       case 'ListNotifications':
-        return this.listNotifications(request.actor.userId, request.payload as ListNotificationsRequest);
-      case 'MarkNotificationRead':
-        return this.markRead(request.actor.userId, request.payload as unknown as MarkNotificationReadRequest);
+        return this.listNotifications(subjectId, (payload.page ?? {}) as PageInput, payload.unreadOnly === true);
+      case 'MarkNotificationRead': {
+        const notification = await this.store.markNotificationRead(subjectId, String(payload.id));
+        if (!notification?.readAt) throw new RpcFailure('NOT_FOUND', 'La notificación no existe.');
+        return { id: notification.id, readAt: notification.readAt };
+      }
       default:
         throw new RpcFailure('UNSUPPORTED_OPERATION', 'Operación no soportada.');
     }
   }
 
-  private async followDomain(userId: string, payload: FollowDomainRequest): Promise<FollowDomainResponse> {
-    const normalizedDomain = normalizeDomain(payload.domain);
-    if (!normalizedDomain) throw new RpcFailure('VALIDATION_ERROR', 'El dominio ingresado no es válido.');
-    const { subscription, created } = await this.store.followDomain(userId, normalizedDomain);
-    return {
-      subscriptionId: subscription.subscriptionId,
-      normalizedDomain: subscription.normalizedDomain,
-      createdAt: subscription.createdAt,
-      alreadyFollowing: !created,
-    };
+  private async listFollowed(subjectId: string, page: PageInput): Promise<Connection<FollowedDomainView>> {
+    const scope: CursorScope = { subjectId, operation: 'ListFollowedDomains' };
+    const first = page.first ?? DEFAULT_PAGE_SIZE;
+    const after = page.after ? decodeCursor(page.after, scope) : undefined;
+    return toConnection(await this.store.listFollowedDomains(subjectId, first, after), first, scope, toFollowed);
   }
 
-  private async listNotifications(userId: string, payload: ListNotificationsRequest): Promise<ListNotificationsResponse> {
-    const page = await this.store.listNotifications(
-      userId,
-      payload.limit ?? DEFAULT_LIMIT,
-      payload.cursor,
-      payload.unreadOnly ?? false,
-    );
-    return { items: page.items.map(toView), nextCursor: page.nextCursor };
-  }
-
-  private async markRead(userId: string, payload: MarkNotificationReadRequest): Promise<MarkNotificationReadResponse> {
-    const notification = await this.store.markNotificationRead(userId, payload.notificationId);
-    if (!notification || notification.readAt === null) {
-      throw new RpcFailure('NOT_FOUND', 'La notificación no existe.');
-    }
-    return { notificationId: notification.notificationId, readAt: notification.readAt };
+  private async listNotifications(subjectId: string, page: PageInput, unreadOnly: boolean): Promise<Connection<NotificationView>> {
+    const scope: CursorScope = { subjectId, operation: 'ListNotifications', filter: unreadOnly ? 'unread' : 'all' };
+    const first = page.first ?? DEFAULT_PAGE_SIZE;
+    const after = page.after ? decodeCursor(page.after, scope) : undefined;
+    const rows = await this.store.listNotifications(subjectId, first, after, unreadOnly);
+    return toConnection(rows, first, scope, toNotification);
   }
 }

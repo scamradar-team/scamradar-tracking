@@ -1,9 +1,9 @@
 import { RpcClient, RpcTimeoutError } from '../../src/messaging/rpc-client';
 import { Exchanges, RoutingKeys } from '../../src/messaging/topology';
+import { buildRequest } from '../support/builders';
 import { FakeChannel } from '../support/fake-channel';
 
-const actor = { userId: 'user_01', role: 'user' as const };
-
+const caller = { subjectId: 'account-demo-1', role: 'USER' as const };
 const clients: RpcClient[] = [];
 
 async function setup(timeoutMs = 1000) {
@@ -14,84 +14,76 @@ async function setup(timeoutMs = 1000) {
   return { channel, client };
 }
 
+const sentBody = (channel: FakeChannel, index = 0) => JSON.parse(channel.published[index].content.toString());
+
 describe('RpcClient', () => {
   afterEach(() => {
     jest.useRealTimers();
     clients.splice(0).forEach((client) => client.close());
   });
 
-  it('close rechaza las peticiones pendientes', async () => {
-    const { client } = await setup();
-    const pending = client.request('ListNotifications', actor, {});
-    client.close();
-    await expect(pending).rejects.toThrow('Cliente cerrado');
-    expect(client.pendingCount).toBe(0);
-  });
-
-  it('publica con correlation_id, reply_to y expiration según el contrato', async () => {
+  it('publica según la propuesta del BFF: ids, cola privada, deadline e identidad', async () => {
     const { channel, client } = await setup(2500);
-    void client.request('FollowDomain', actor, { domain: 'ejemplo.cl' }, 'trace-9').catch(() => undefined);
+    void client.request('FollowDomain', caller, { domain: 'tienda.example.test' }).catch(() => undefined);
     const [sent] = channel.published;
-    const body = JSON.parse(sent.content.toString());
-    expect(sent.exchange).toBe(Exchanges.rpc);
-    expect(sent.routingKey).toBe(RoutingKeys.trackingRequest);
+    const body = sentBody(channel);
+    expect(sent).toMatchObject({ exchange: Exchanges.rpc, routingKey: RoutingKeys.trackingRequest });
     expect(sent.options).toMatchObject({
+      messageId: body.requestId,
       correlationId: body.requestId,
-      replyTo: 'amq.rabbitmq.reply-to',
+      replyTo: 'amq.gen-respuestas',
       expiration: '2500',
-      contentType: 'application/json',
     });
-    expect(body).toMatchObject({ operation: 'FollowDomain', correlationId: 'trace-9', actor, schemaVersion: 1 });
+    expect(body.identity).toEqual({ ...caller, correlationId: body.correlationId, authVersion: 1 });
+    expect(Date.parse(body.deadlineAt) - Date.now()).toBeGreaterThan(2000);
   });
 
   it('resuelve solo con la respuesta cuyo correlation_id coincide', async () => {
     const { channel, client } = await setup();
-    const pending = client.request('ListNotifications', actor, {});
-    const { requestId } = JSON.parse(channel.published[0].content.toString());
-
-    await channel.deliver({ requestId: 'otra', status: 'ok', data: {} }, { correlationId: 'otra' });
+    const pending = client.request('ListNotifications', caller, {});
+    const { requestId } = sentBody(channel);
+    await channel.deliver({ requestId: 'otra' }, { correlationId: 'otra' });
     expect(client.pendingCount).toBe(1);
-
-    const reply = { requestId, correlationId: 'x', schemaVersion: 1, status: 'ok', data: { items: [], nextCursor: null } };
+    const reply = { schemaVersion: 1, requestId, correlationId: 'c', data: { nodes: [] }, error: null };
     await channel.deliver(reply, { correlationId: requestId });
     await expect(pending).resolves.toEqual(reply);
-    expect(client.pendingCount).toBe(0);
   });
 
   it('ignora respuestas sin correlation_id', async () => {
     const { channel, client } = await setup();
-    void client.request('ListNotifications', actor, {}).catch(() => undefined);
-    await channel.deliver({ status: 'ok' }, {});
+    void client.request('ListNotifications', caller, {}).catch(() => undefined);
+    await channel.deliver({}, {});
     expect(client.pendingCount).toBe(1);
   });
 
-  it('falla con RpcTimeoutError si no llega respuesta y libera la petición', async () => {
+  it('falla con RpcTimeoutError, libera la petición y descarta la respuesta tardía', async () => {
     jest.useFakeTimers();
-    const { client } = await setup(300);
-    const pending = client.request('FollowDomain', actor, { domain: 'ejemplo.cl' });
+    const { channel, client } = await setup(300);
+    const pending = client.request('FollowDomain', caller, { domain: 'x.cl' });
+    const { requestId } = sentBody(channel);
     jest.advanceTimersByTime(301);
     await expect(pending).rejects.toBeInstanceOf(RpcTimeoutError);
-    expect(client.pendingCount).toBe(0);
-  });
-
-  it('descarta una respuesta que llega después del timeout', async () => {
-    jest.useFakeTimers();
-    const { channel, client } = await setup(100);
-    const pending = client.request('FollowDomain', actor, { domain: 'ejemplo.cl' });
-    const { requestId } = JSON.parse(channel.published[0].content.toString());
-    jest.advanceTimersByTime(101);
-    await expect(pending).rejects.toThrow('Sin respuesta');
     jest.useRealTimers();
-    await channel.deliver({ requestId, status: 'ok', data: {} }, { correlationId: requestId });
+    await channel.deliver({ requestId }, { correlationId: requestId });
     expect(client.pendingCount).toBe(0);
   });
 
-  it('rechaza si la respuesta no es JSON', async () => {
+  it('send reutiliza el requestId dado y exige start()', async () => {
     const { channel, client } = await setup();
-    const pending = client.request('ListNotifications', actor, {});
-    const { requestId } = JSON.parse(channel.published[0].content.toString());
-    const assertion = expect(pending).rejects.toThrow('Respuesta no válida');
-    await channel.deliver(Buffer.from('{roto'), { correlationId: requestId });
+    const request = buildRequest('MarkNotificationRead', { id: 'n1' });
+    void client.send(request).catch(() => undefined);
+    expect(sentBody(channel).requestId).toBe(request.requestId);
+    await expect(new RpcClient(new FakeChannel().asChannel(), 100).send(request)).rejects.toThrow('start()');
+  });
+
+  it('rechaza si la respuesta no es JSON y close rechaza pendientes', async () => {
+    const { channel, client } = await setup();
+    const bad = client.request('ListNotifications', caller, {});
+    const assertion = expect(bad).rejects.toThrow('Respuesta no válida');
+    await channel.deliver(Buffer.from('{roto'), { correlationId: sentBody(channel).requestId });
     await assertion;
+    const pending = client.request('ListNotifications', caller, {});
+    client.close();
+    await expect(pending).rejects.toThrow('Cliente cerrado');
   });
 });

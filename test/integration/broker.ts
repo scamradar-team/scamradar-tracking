@@ -38,10 +38,15 @@ export async function startBroker(timeoutMs = 2000): Promise<BrokerEnv> {
   const store = new InMemoryTrackingStore();
   const logger = new MemoryLogger();
   const rpcHandlers = new TrackingRpcHandlers(store);
-  const server = new RpcServer(await connection.createChannel(), validator, (r) => rpcHandlers.handle(r), logger);
+  const server = new RpcServer(await connection.createChannel(), {
+    validator,
+    handler: (r) => rpcHandlers.handle(r),
+    logger,
+    dedup: store,
+  });
   await server.start(config.prefetch);
   const eventHandler = new TrackingEventHandler(store);
-  const consumer = new EventConsumer(await connection.createChannel(), validator, (e) => eventHandler.handle(e), logger);
+  const consumer = new EventConsumer(await connection.createChannel(), validator, (e) => eventHandler.handle(e), logger, () => 50);
   await consumer.start(config.prefetch);
 
   const client = new RpcClient(await connection.createChannel(), timeoutMs);

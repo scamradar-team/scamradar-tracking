@@ -1,13 +1,24 @@
 /**
  * Tipos TypeScript equivalentes a los esquemas de contracts/v1.
  * Los esquemas JSON son la fuente de verdad; estos tipos solo dan seguridad en compilación.
+ * Alineados con la propuesta de scamradar-bff/docs/integration.md.
  */
 
 export const SCHEMA_VERSION = 1;
 
 export type EventType = 'AnalysisCompleted' | 'ReportValidated';
-export type RpcOperation = 'FollowDomain' | 'ListNotifications' | 'MarkNotificationRead';
-export type ActorRole = 'user' | 'admin';
+
+export const RPC_OPERATIONS = [
+  'FollowDomain',
+  'UnfollowDomain',
+  'ListFollowedDomains',
+  'ListNotifications',
+  'MarkNotificationRead',
+] as const;
+export type RpcOperation = (typeof RPC_OPERATIONS)[number];
+
+/** Operaciones que modifican datos: se deduplican por requestId y sujeto. */
+export const MUTATING_OPERATIONS: ReadonlySet<RpcOperation> = new Set(['FollowDomain', 'UnfollowDomain', 'MarkNotificationRead']);
 
 export interface EventEnvelope<TPayload = Record<string, unknown>> {
   eventId: string;
@@ -19,96 +30,95 @@ export interface EventEnvelope<TPayload = Record<string, unknown>> {
 }
 
 export interface AnalysisCompletedPayload {
-  caseId: string;
   analysisId: string;
-  ownerUserId: string;
-  normalizedDomain: string | null;
+  caseId: string;
+  subjectId: string;
+  domain: string | null;
 }
 
 export interface ReportValidatedPayload {
   reportId: string;
-  normalizedDomain: string;
-  validatedAt: string;
+  domain: string;
 }
 
-export interface Actor {
-  userId: string;
-  role: ActorRole;
+/** IdentityContextV1 definido en scamradar-bff/docs/authorization.md. */
+export interface IdentityContext {
+  subjectId: string;
+  role: 'USER' | 'ADMIN';
+  correlationId: string;
+  authVersion: 1;
 }
 
 export interface RpcRequest<TPayload = Record<string, unknown>> {
+  schemaVersion: number;
   requestId: string;
   operation: RpcOperation;
-  schemaVersion: number;
-  sentAt: string;
   correlationId: string;
-  actor: Actor;
+  deadlineAt: string;
+  identity: IdentityContext;
   payload: TPayload;
 }
 
 export type RpcErrorCode =
-  | 'VALIDATION_ERROR'
-  | 'UNSUPPORTED_OPERATION'
-  | 'UNSUPPORTED_VERSION'
+  | 'BAD_USER_INPUT'
   | 'NOT_FOUND'
   | 'FORBIDDEN'
+  | 'CONFLICT'
+  | 'UNSUPPORTED_OPERATION'
+  | 'UNSUPPORTED_VERSION'
+  | 'SERVICE_UNAVAILABLE'
   | 'INTERNAL_ERROR';
 
 export interface RpcErrorBody {
   code: RpcErrorCode;
-  message: string;
+  retryable: boolean;
 }
 
-export type RpcResponse<TData = Record<string, unknown>> =
-  | { requestId: string; correlationId: string; schemaVersion: number; status: 'ok'; data: TData }
-  | { requestId: string; correlationId: string; schemaVersion: number; status: 'error'; error: RpcErrorBody };
+export interface RpcResponse<TData = Record<string, unknown>> {
+  schemaVersion: number;
+  requestId: string;
+  correlationId: string;
+  data: TData | null;
+  error: RpcErrorBody | null;
+}
 
-export interface FollowDomainRequest {
+export interface PageInput {
+  first?: number;
+  after?: string;
+}
+
+export interface PageInfo {
+  endCursor: string | null;
+  hasNextPage: boolean;
+}
+
+export interface Connection<T> {
+  nodes: T[];
+  pageInfo: PageInfo;
+}
+
+export interface FollowedDomainView {
+  id: string;
   domain: string;
-}
-
-export interface FollowDomainResponse {
-  subscriptionId: string;
-  normalizedDomain: string;
   createdAt: string;
-  alreadyFollowing: boolean;
-}
-
-export interface ListNotificationsRequest {
-  limit?: number;
-  cursor?: string;
-  unreadOnly?: boolean;
 }
 
 export interface NotificationView {
-  notificationId: string;
+  id: string;
   type: 'ANALYSIS_COMPLETED' | 'DOMAIN_REPORT_VALIDATED';
+  domain: string | null;
+  caseId: string | null;
   message: string;
-  normalizedDomain?: string;
-  caseId?: string;
   createdAt: string;
   readAt: string | null;
 }
 
-export interface ListNotificationsResponse {
-  items: NotificationView[];
-  nextCursor: string | null;
-}
-
-export interface MarkNotificationReadRequest {
-  notificationId: string;
-}
-
-export interface MarkNotificationReadResponse {
-  notificationId: string;
-  readAt: string;
-}
-
-/** Error de negocio que el servidor RPC traduce a una respuesta con status "error". */
+/** Error de negocio que el servidor RPC traduce a `error: { code, retryable }`. */
 export class RpcFailure extends Error {
   constructor(
     readonly code: RpcErrorCode,
     message: string,
+    readonly retryable = false,
   ) {
     super(message);
     this.name = 'RpcFailure';

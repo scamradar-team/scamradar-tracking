@@ -1,62 +1,77 @@
-import { RpcFailure } from '../../src/messaging/messages';
 import { InMemoryTrackingStore } from '../../src/tracking/in-memory-tracking.store';
 import { TrackingRpcHandlers } from '../../src/tracking/tracking-rpc.handlers';
-import { buildRequest } from '../support/builders';
+import { buildRequest, SUBJECT } from '../support/builders';
+
+type Page = { nodes: { id: string; domain: string }[]; pageInfo: { endCursor: string | null; hasNextPage: boolean } };
 
 function setup() {
-  const store = new InMemoryTrackingStore();
+  let clock = Date.parse('2026-11-09T00:00:00Z');
+  const store = new InMemoryTrackingStore(() => (clock += 1000));
   return { store, handlers: new TrackingRpcHandlers(store) };
 }
 
-const notification = (id: string, userId: string, createdAt: string) => ({
-  notificationId: id,
-  userId,
+const notification = (id: string, subjectId: string, createdAt: string) => ({
+  id,
+  subjectId,
   type: 'DOMAIN_REPORT_VALIDATED' as const,
-  message: 'Se validó un reporte sobre un dominio que sigues.',
-  normalizedDomain: 'ejemplo.cl',
+  domain: 'tienda.example.test',
+  caseId: null,
+  message: 'Hay un nuevo reporte validado para un dominio seguido.',
   createdAt,
   readAt: null,
 });
 
 describe('TrackingRpcHandlers', () => {
-  it('FollowDomain normaliza el dominio y es idempotente', async () => {
+  it('FollowDomain normaliza y es idempotente; UnfollowDomain informa removed', async () => {
     const { handlers } = setup();
-    const request = buildRequest('FollowDomain', { domain: 'https://www.Ejemplo.cl/oferta' });
-    const first = await handlers.handle(request);
-    const second = await handlers.handle(request);
-    expect(first).toMatchObject({ normalizedDomain: 'ejemplo.cl', alreadyFollowing: false });
-    expect(second).toMatchObject({ alreadyFollowing: true, subscriptionId: (first as { subscriptionId: string }).subscriptionId });
+    const first = (await handlers.handle(buildRequest('FollowDomain', { domain: 'Tienda.Example.TEST.' }))) as { id: string };
+    const again = await handlers.handle(buildRequest('FollowDomain', { domain: 'tienda.example.test' }));
+    expect(first).toMatchObject({ domain: 'tienda.example.test' });
+    expect(again).toEqual(first);
+    expect(await handlers.handle(buildRequest('UnfollowDomain', { domain: 'tienda.example.test' }))).toEqual({ domain: 'tienda.example.test', removed: true });
+    expect(await handlers.handle(buildRequest('UnfollowDomain', { domain: 'tienda.example.test' }))).toEqual({ domain: 'tienda.example.test', removed: false });
   });
 
-  it('FollowDomain rechaza dominios inválidos', async () => {
+  it('rechaza URLs como dominio', async () => {
     const { handlers } = setup();
-    await expect(handlers.handle(buildRequest('FollowDomain', { domain: '10.0.0.1' }))).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(handlers.handle(buildRequest('FollowDomain', { domain: 'https://tienda.cl' }))).rejects.toMatchObject({ code: 'BAD_USER_INPUT' });
   });
 
-  it('ListNotifications devuelve solo las del actor, recientes primero y paginadas', async () => {
-    const { store, handlers } = setup();
-    await store.addNotification(notification('n1', 'user_01', '2026-11-01T00:00:00.000Z'));
-    await store.addNotification(notification('n2', 'user_01', '2026-11-02T00:00:00.000Z'));
-    await store.addNotification(notification('n3', 'otro', '2026-11-03T00:00:00.000Z'));
-
-    const page1 = (await handlers.handle(buildRequest('ListNotifications', { limit: 1 }))) as { items: { notificationId: string }[]; nextCursor: string };
-    expect(page1.items.map((n) => n.notificationId)).toEqual(['n2']);
-    expect(page1.items[0]).not.toHaveProperty('userId');
-    const page2 = (await handlers.handle(buildRequest('ListNotifications', { limit: 1, cursor: page1.nextCursor }))) as { items: { notificationId: string }[]; nextCursor: null };
-    expect(page2).toMatchObject({ items: [{ notificationId: 'n1' }], nextCursor: null });
+  it('ListFollowedDomains pagina con cursor estable', async () => {
+    const { handlers } = setup();
+    for (const d of ['a.cl', 'b.cl', 'c.cl']) await handlers.handle(buildRequest('FollowDomain', { domain: d }));
+    const page1 = (await handlers.handle(buildRequest('ListFollowedDomains', { page: { first: 2 } }))) as Page;
+    expect(page1.nodes.map((n) => n.domain)).toEqual(['c.cl', 'b.cl']);
+    expect(page1.pageInfo.hasNextPage).toBe(true);
+    const page2 = (await handlers.handle(buildRequest('ListFollowedDomains', { page: { first: 2, after: page1.pageInfo.endCursor } }))) as Page;
+    expect(page2).toMatchObject({ nodes: [{ domain: 'a.cl' }], pageInfo: { hasNextPage: false } });
   });
 
-  it('MarkNotificationRead marca la propia y responde NOT_FOUND para la ajena', async () => {
+  it('rechaza cursores ajenos, de otra operación o inválidos', async () => {
+    const { handlers } = setup();
+    await handlers.handle(buildRequest('FollowDomain', { domain: 'a.cl' }));
+    await handlers.handle(buildRequest('FollowDomain', { domain: 'b.cl' }));
+    const page = (await handlers.handle(buildRequest('ListFollowedDomains', { page: { first: 1 } }))) as Page;
+    const cursor = page.pageInfo.endCursor as string;
+    const other = buildRequest('ListFollowedDomains', { page: { after: cursor } });
+    other.identity = { ...other.identity, subjectId: 'otra-cuenta' };
+    await expect(handlers.handle(other)).rejects.toMatchObject({ code: 'BAD_USER_INPUT' });
+    await expect(handlers.handle(buildRequest('ListNotifications', { page: { after: cursor } }))).rejects.toMatchObject({ code: 'BAD_USER_INPUT' });
+    await expect(handlers.handle(buildRequest('ListFollowedDomains', { page: { after: 'basura' } }))).rejects.toMatchObject({ code: 'BAD_USER_INPUT' });
+  });
+
+  it('ListNotifications devuelve solo las propias, sin subjectId, y MarkNotificationRead conserva el primer readAt', async () => {
     const { store, handlers } = setup();
-    await store.addNotification(notification('n1', 'user_01', '2026-11-01T00:00:00.000Z'));
-    await store.addNotification(notification('n2', 'otro', '2026-11-01T00:00:00.000Z'));
+    await store.applyEvent('e1', [notification('n1', SUBJECT, '2026-11-01T00:00:00Z'), notification('n2', 'otro', '2026-11-02T00:00:00Z')]);
+    const page = (await handlers.handle(buildRequest('ListNotifications', {}))) as Page;
+    expect(page.nodes.map((n) => n.id)).toEqual(['n1']);
+    expect(page.nodes[0]).not.toHaveProperty('subjectId');
 
-    const read = await handlers.handle(buildRequest('MarkNotificationRead', { notificationId: 'n1' }));
-    expect(read).toMatchObject({ notificationId: 'n1', readAt: expect.any(String) });
-    await expect(handlers.handle(buildRequest('MarkNotificationRead', { notificationId: 'n2' }))).rejects.toBeInstanceOf(RpcFailure);
-
-    const unread = (await handlers.handle(buildRequest('ListNotifications', { unreadOnly: true }))) as { items: unknown[] };
-    expect(unread.items).toHaveLength(0);
+    const first = (await handlers.handle(buildRequest('MarkNotificationRead', { id: 'n1' }))) as { readAt: string };
+    const second = (await handlers.handle(buildRequest('MarkNotificationRead', { id: 'n1' }))) as { readAt: string };
+    expect(second.readAt).toBe(first.readAt);
+    await expect(handlers.handle(buildRequest('MarkNotificationRead', { id: 'n2' }))).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(((await handlers.handle(buildRequest('ListNotifications', { unreadOnly: true }))) as Page).nodes).toHaveLength(0);
   });
 
   it('rechaza operaciones desconocidas', async () => {

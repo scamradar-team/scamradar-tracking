@@ -2,40 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:scamradar:contracts:v1:common:event-envelope",
   "title": "EventEnvelope",
-  "description": "Sobre común de todos los eventos de dominio publicados en el exchange scamradar.events.",
+  "description": "Sobre común de eventos en scamradar.events. Sin texto de oferta, credenciales ni identidad del denunciante.",
   "type": "object",
   "additionalProperties": false,
   "required": ["eventId", "eventType", "schemaVersion", "occurredAt", "correlationId", "payload"],
   "properties": {
-    "eventId": {
-      "description": "Identificador único del evento. Se usa para deduplicar.",
-      "type": "string",
-      "format": "uuid"
-    },
-    "eventType": {
-      "description": "Nombre del evento.",
-      "type": "string",
-      "enum": ["AnalysisCompleted", "ReportValidated"]
-    },
-    "schemaVersion": {
-      "description": "Versión mayor del esquema del payload.",
-      "type": "integer",
-      "minimum": 1
-    },
-    "occurredAt": {
-      "description": "Instante en que ocurrió el hecho, en UTC (ISO 8601).",
-      "type": "string",
-      "format": "date-time"
-    },
-    "correlationId": {
-      "description": "Identificador de trazabilidad de la operación de origen.",
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 128
-    },
-    "payload": {
-      "description": "Datos mínimos del evento; su esquema depende de eventType y schemaVersion.",
-      "type": "object"
-    }
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "type": "string", "enum": ["AnalysisCompleted", "ReportValidated"] },
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "payload": { "type": "object" }
   }
 }

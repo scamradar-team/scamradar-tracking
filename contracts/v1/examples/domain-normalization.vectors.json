@@ -1,0 +1,42 @@
+{
+  "description": "Vectores compartidos de normalización de dominio. Toda implementación (tracking, reports, BFF) debe producir el mismo resultado.",
+  "valid": [
+    [
+      "tienda.example.test",
+      "tienda.example.test"
+    ],
+    [
+      "Tienda.Example.TEST",
+      "tienda.example.test"
+    ],
+    [
+      "tienda.example.test.",
+      "tienda.example.test"
+    ],
+    [
+      "  www.tienda.cl  ",
+      "www.tienda.cl"
+    ],
+    [
+      "sub.dominio.cl",
+      "sub.dominio.cl"
+    ],
+    [
+      "tiendañandú.cl",
+      "xn--tiendaand-q6a6h.cl"
+    ]
+  ],
+  "invalid": [
+    "",
+    "   ",
+    "https://tienda.cl",
+    "tienda.cl/promo",
+    "tienda.cl:8080",
+    "user@tienda.cl",
+    "192.168.1.10",
+    "localhost",
+    "a..b.cl",
+    "tienda_cl.com",
+    "-tienda.cl"
+  ]
+}

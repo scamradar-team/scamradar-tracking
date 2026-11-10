@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Channel, ConsumeMessage } from 'amqplib';
-import { SCHEMA_VERSION, type Actor, type RpcOperation, type RpcRequest, type RpcResponse } from './messages';
+import { SCHEMA_VERSION, type IdentityContext, type RpcOperation, type RpcRequest, type RpcResponse } from './messages';
 import { Exchanges, RoutingKeys } from './topology';
-
-const DIRECT_REPLY_TO = 'amq.rabbitmq.reply-to';
 
 /** La respuesta no llegó dentro del plazo configurado. */
 export class RpcTimeoutError extends Error {
@@ -13,6 +11,12 @@ export class RpcTimeoutError extends Error {
   }
 }
 
+/** Sujeto autenticado que realiza la petición (el BFF lo toma del JWT verificado). */
+export interface Caller {
+  subjectId: string;
+  role: IdentityContext['role'];
+}
+
 interface Pending {
   resolve: (response: RpcResponse) => void;
   reject: (error: Error) => void;
@@ -20,42 +24,43 @@ interface Pending {
 }
 
 /**
- * Cliente de referencia para el contrato petición/respuesta de tracking.
- * Lo usan las pruebas y sirve de guía para el BFF. Empareja respuestas por correlation_id
- * mediante direct reply-to y descarta respuestas que no espera.
+ * Cliente de referencia del contrato petición/respuesta de tracking.
+ * Lo usan las pruebas y sirve de guía para el BFF: cola de respuesta privada y exclusiva,
+ * `message_id = correlation_id = requestId`, `deadlineAt` igual al timeout y sin reintentos automáticos.
+ * Las respuestas con un correlation_id desconocido o tardías se descartan.
  */
 export class RpcClient {
   private readonly pending = new Map<string, Pending>();
+  private replyQueue = '';
 
   constructor(
     private readonly channel: Channel,
     private readonly timeoutMs: number,
   ) {}
 
-  /** Debe llamarse una vez antes de enviar peticiones. */
+  /** Crea la cola privada de respuestas. Debe llamarse una vez antes de enviar. */
   async start(): Promise<void> {
-    await this.channel.consume(DIRECT_REPLY_TO, (msg) => msg && this.onReply(msg), { noAck: true });
+    const { queue } = await this.channel.assertQueue('', { exclusive: true, autoDelete: true, durable: false });
+    this.replyQueue = queue;
+    await this.channel.consume(queue, (msg) => msg && this.onReply(msg), { noAck: true });
   }
 
-  /**
-   * Envía una petición y espera su respuesta.
-   * @throws RpcTimeoutError si no hay respuesta dentro de `timeoutMs`.
-   */
-  request(operation: RpcOperation, actor: Actor, payload: object, correlationId: string = randomUUID()): Promise<RpcResponse> {
-    const message: RpcRequest = {
+  /** Construye y envía una petición; espera su respuesta. @throws RpcTimeoutError */
+  request(operation: RpcOperation, caller: Caller, payload: object, correlationId: string = randomUUID()): Promise<RpcResponse> {
+    return this.send({
+      schemaVersion: SCHEMA_VERSION,
       requestId: randomUUID(),
       operation,
-      schemaVersion: SCHEMA_VERSION,
-      sentAt: new Date().toISOString(),
       correlationId,
-      actor,
+      deadlineAt: new Date(Date.now() + this.timeoutMs).toISOString(),
+      identity: { ...caller, correlationId, authVersion: 1 },
       payload: payload as Record<string, unknown>,
-    };
-    return this.send(message);
+    });
   }
 
-  /** Envía un sobre ya construido. Útil para probar mensajes inválidos. */
+  /** Envía un sobre ya construido. Útil para reintentar el mismo requestId o probar mensajes inválidos. */
   send(message: RpcRequest): Promise<RpcResponse> {
+    if (!this.replyQueue) return Promise.reject(new Error('Llama a start() antes de enviar peticiones.'));
     return new Promise<RpcResponse>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(message.requestId);
@@ -63,8 +68,9 @@ export class RpcClient {
       }, this.timeoutMs);
       this.pending.set(message.requestId, { resolve, reject, timer });
       this.channel.publish(Exchanges.rpc, RoutingKeys.trackingRequest, Buffer.from(JSON.stringify(message)), {
+        messageId: message.requestId,
         correlationId: message.requestId,
-        replyTo: DIRECT_REPLY_TO,
+        replyTo: this.replyQueue,
         expiration: String(this.timeoutMs),
         contentType: 'application/json',
       });

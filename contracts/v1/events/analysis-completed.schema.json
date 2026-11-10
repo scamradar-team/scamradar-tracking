@@ -2,22 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:scamradar:contracts:v1:events:analysis-completed",
   "title": "AnalysisCompleted v1 (payload)",
-  "description": "Publicado por scamradar-analysis al terminar un análisis. Routing key: analysis.completed.v1. Solo contiene identificadores; el detalle se consulta en analysis.",
+  "description": "Publicado por scamradar-analysis. Routing key analysis.completed.v1. subjectId solo sirve para notificar al dueño; nunca se proyecta a otros suscriptores.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["caseId", "analysisId", "ownerUserId", "normalizedDomain"],
+  "required": ["analysisId", "caseId", "subjectId", "domain"],
   "properties": {
-    "caseId": { "type": "string", "minLength": 1, "maxLength": 64 },
-    "analysisId": { "type": "string", "minLength": 1, "maxLength": 64 },
-    "ownerUserId": {
-      "description": "Dueño del caso; único destinatario de la notificación asociada.",
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64
-    },
-    "normalizedDomain": {
-      "description": "Dominio del enlace de la oferta, o null si el caso no tiene enlace.",
-      "oneOf": [{ "$ref": "urn:scamradar:contracts:v1:common:normalized-domain" }, { "type": "null" }]
-    }
+    "analysisId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "caseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "subjectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "domain": { "oneOf": [{ "$ref": "urn:scamradar:contracts:v1:common:domain" }, { "type": "null" }] }
   }
 }

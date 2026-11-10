@@ -8,14 +8,17 @@ Estado: desarrollo inicial.
 
 ## Qué incluye hoy
 
-- Contratos AMQP versionados (v1) en [`contracts/`](contracts/README.md): eventos `AnalysisCompleted` y
-  `ReportValidated`, y petición/respuesta `FollowDomain`, `ListNotifications` y `MarkNotificationRead`.
+- Contratos AMQP versionados (v1) en [`contracts/`](contracts/README.md), alineados con
+  `scamradar-bff/docs/integration.md`: eventos `AnalysisCompleted` y `ReportValidated`, y
+  petición/respuesta `FollowDomain`, `UnfollowDomain`, `ListFollowedDomains`, `ListNotifications`
+  y `MarkNotificationRead`, con identidad `IdentityContextV1`, vencimiento e idempotencia.
 - Servidor de petición/respuesta y consumidor de eventos sobre RabbitMQ, sin depender del formato
   interno de `@nestjs/microservices`.
 - Entorno local con Docker Compose (RabbitMQ + tracking).
 
-Pendiente (tareas siguientes): persistencia con Prisma y PostgreSQL, deduplicación por `eventId`
-(SR-T011) y reconexión automática al broker (SR-T024). Mientras tanto los datos se guardan en memoria.
+Pendiente (tareas siguientes): persistencia con Prisma y PostgreSQL (SR-T011) y reconexión
+automática al broker (SR-T024). Mientras tanto los datos, la deduplicación de eventos y la
+idempotencia de peticiones se guardan en memoria.
 
 ## Estructura
 

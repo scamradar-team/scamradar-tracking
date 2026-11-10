@@ -1,18 +1,19 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CONTRACTS_DIR } from '../../src/messaging/contract-validator';
 import { normalizeDomain } from '../../src/tracking/domain-normalizer';
 
-describe('normalizeDomain', () => {
-  it.each([
-    ['https://www.Ofertas-Ejemplo.cl/promo?id=1', 'ofertas-ejemplo.cl'],
-    ['OFERTAS-ejemplo.cl', 'ofertas-ejemplo.cl'],
-    ['http://user:pass@tienda.example.com:8080/a', 'tienda.example.com'],
-    ['tienda.example.com.', 'tienda.example.com'],
-    ['  sub.dominio.cl  ', 'sub.dominio.cl'],
-    ['https://tiendañandú.cl', 'xn--tiendaand-q6a6h.cl'],
-  ])('normaliza %s', (input, expected) => {
+const vectors = JSON.parse(readFileSync(join(CONTRACTS_DIR, 'examples', 'domain-normalization.vectors.json'), 'utf8')) as {
+  valid: [string, string][];
+  invalid: string[];
+};
+
+describe('normalizeDomain (vectores compartidos)', () => {
+  it.each(vectors.valid)('normaliza %p como %p', (input, expected) => {
     expect(normalizeDomain(input)).toBe(expected);
   });
 
-  it.each(['', '   ', 'localhost', '192.168.1.10', 'http://', 'no es un dominio', 'a..b.cl'])('rechaza %p', (input) => {
+  it.each(vectors.invalid)('rechaza %p', (input) => {
     expect(normalizeDomain(input)).toBeNull();
   });
 

@@ -1,10 +1,9 @@
 import type { Channel, ConsumeMessage } from 'amqplib';
-import type { ContractValidator } from './contract-validator';
-import { processRpcRequest, type ProcessorLogger, type RpcHandler } from './rpc-request.processor';
+import { processRpcRequest, type ProcessorDeps } from './rpc-request.processor';
 import { Queues } from './topology';
 
 /**
- * Servidor de petición/respuesta: consume `tracking.rpc` y responde en la cola `reply_to`
+ * Servidor de petición/respuesta: consume `tracking.rpc` y responde en `reply_to`
  * con el mismo `correlation_id`. Usa amqplib directamente, sin el sobre de @nestjs/microservices,
  * para que cualquier cliente que respete contracts/v1 pueda usarlo.
  */
@@ -13,9 +12,7 @@ export class RpcServer {
 
   constructor(
     private readonly channel: Channel,
-    private readonly validator: ContractValidator,
-    private readonly handler: RpcHandler,
-    private readonly logger: ProcessorLogger,
+    private readonly deps: ProcessorDeps,
   ) {}
 
   /** Comienza a consumir peticiones. */
@@ -36,19 +33,21 @@ export class RpcServer {
   private async onMessage(msg: ConsumeMessage): Promise<void> {
     const { replyTo, correlationId } = msg.properties;
     if (!replyTo || !correlationId) {
-      this.logger.warn('Petición sin reply_to o correlation_id; enviada a la cola de errores.');
+      this.deps.logger.warn('Petición sin reply_to o correlation_id; enviada a la cola de errores.');
       this.channel.nack(msg, false, false);
       return;
     }
     try {
-      const response = await processRpcRequest(msg.content, String(correlationId), this.validator, this.handler, this.logger);
-      this.channel.sendToQueue(replyTo, Buffer.from(JSON.stringify(response)), {
-        correlationId: String(correlationId),
-        contentType: 'application/json',
-      });
+      const response = await processRpcRequest(msg.content, String(correlationId), this.deps);
+      if (response) {
+        this.channel.sendToQueue(replyTo, Buffer.from(JSON.stringify(response)), {
+          correlationId: String(correlationId),
+          contentType: 'application/json',
+        });
+      }
       this.channel.ack(msg);
     } catch (err) {
-      this.logger.error(`No se pudo responder la petición ${String(correlationId)}: ${(err as Error).message}`);
+      this.deps.logger.error(`No se pudo responder la petición ${String(correlationId)}: ${(err as Error).message}`);
       this.channel.nack(msg, false, false);
     }
   }

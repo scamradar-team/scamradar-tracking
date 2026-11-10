@@ -1,73 +1,81 @@
 import { ContractValidator } from '../../src/messaging/contract-validator';
-import { RpcFailure } from '../../src/messaging/messages';
+import { RpcFailure, type RpcRequest } from '../../src/messaging/messages';
 import { processRpcRequest, type RpcHandler } from '../../src/messaging/rpc-request.processor';
+import { InMemoryTrackingStore } from '../../src/tracking/in-memory-tracking.store';
 import { buildRequest } from '../support/builders';
 import { MemoryLogger } from '../support/fake-channel';
 
 const validator = new ContractValidator();
-const okHandler: RpcHandler = async () => ({ items: [], nextCursor: null });
+const okHandler: RpcHandler = async () => ({ nodes: [], pageInfo: { endCursor: null, hasNextPage: false } });
 
-async function run(request: object | Buffer, handler: RpcHandler = okHandler, amqpId?: string) {
+async function run(request: object | Buffer, handler: RpcHandler = okHandler, amqpId?: string, dedup = new InMemoryTrackingStore()) {
   const body = Buffer.isBuffer(request) ? request : Buffer.from(JSON.stringify(request));
   const id = amqpId ?? (request as { requestId?: string }).requestId ?? 'amqp-id';
   const logger = new MemoryLogger();
-  return { response: await processRpcRequest(body, id, validator, handler, logger), logger };
+  return { response: await processRpcRequest(body, id, { validator, handler, logger, dedup }), logger };
 }
 
 describe('processRpcRequest', () => {
-  it('responde ok conservando requestId y correlationId', async () => {
+  it('responde data con error null y una respuesta válida', async () => {
     const request = buildRequest('ListNotifications', {});
     const { response } = await run(request);
-    expect(response).toEqual({
-      requestId: request.requestId,
-      correlationId: 'trace-1',
-      schemaVersion: 1,
-      status: 'ok',
-      data: { items: [], nextCursor: null },
-    });
+    expect(response).toMatchObject({ requestId: request.requestId, correlationId: request.correlationId, error: null });
     expect(validator.validateRpcResponse(response)).toEqual({ valid: true });
   });
 
-  it('responde VALIDATION_ERROR si el cuerpo no es JSON', async () => {
-    const { response } = await run(Buffer.from('nope'), okHandler, 'amqp-1');
-    expect(response).toMatchObject({ requestId: 'amqp-1', status: 'error', error: { code: 'VALIDATION_ERROR' } });
+  it.each<[string, object | Buffer, string | undefined]>([
+    ['JSON inválido', Buffer.from('nope'), 'amqp-1'],
+    ['sobre sin identidad', { ...buildRequest('ListNotifications', {}), identity: undefined }, undefined],
+    ['requestId distinto de correlation_id', buildRequest('ListNotifications', {}), 'otro'],
+    ['correlationId distinto en la identidad', { ...buildRequest('ListNotifications', {}), correlationId: '0b2d4f6a-8c0e-4a2c-9e4a-6c8e0a2c4e61' }, undefined],
+    ['payload con campos extra', buildRequest('FollowDomain', { domain: 'x.cl', subjectId: 'otro' }), undefined],
+  ])('responde BAD_USER_INPUT: %s', async (_name, request, amqpId) => {
+    const { response } = await run(request, okHandler, amqpId);
+    expect(response).toMatchObject({ data: null, error: { code: 'BAD_USER_INPUT', retryable: false } });
   });
 
-  it('responde VALIDATION_ERROR si el sobre no cumple el contrato', async () => {
-    const { response, logger } = await run({ ...buildRequest('ListNotifications', {}), actor: undefined });
-    expect(response).toMatchObject({ status: 'error', error: { code: 'VALIDATION_ERROR' } });
-    expect(logger.warnings).toHaveLength(1);
+  it('rechaza versiones y operaciones desconocidas', async () => {
+    expect((await run(buildRequest('ListNotifications', {}, { schemaVersion: 2 }))).response?.error?.code).toBe('UNSUPPORTED_VERSION');
+    expect((await run(buildRequest('Borrar' as never, {}))).response?.error?.code).toBe('UNSUPPORTED_OPERATION');
   });
 
-  it('rechaza si requestId no coincide con correlation_id', async () => {
-    const { response } = await run(buildRequest('ListNotifications', {}), okHandler, 'otro-id');
-    expect(response).toMatchObject({ status: 'error', error: { message: expect.stringContaining('correlation_id') } });
+  it('no ejecuta ni responde peticiones vencidas', async () => {
+    const handler = jest.fn(okHandler);
+    const { response, logger } = await run(buildRequest('FollowDomain', { domain: 'x.cl' }, { deadlineAt: '2020-01-01T00:00:00Z' }), handler);
+    expect(response).toBeNull();
+    expect(handler).not.toHaveBeenCalled();
+    expect(logger.warnings[0]).toContain('vencida');
   });
 
-  it('responde UNSUPPORTED_VERSION ante otra versión', async () => {
-    const { response } = await run(buildRequest('ListNotifications', {}, { schemaVersion: 2 }));
-    expect(response).toMatchObject({ status: 'error', error: { code: 'UNSUPPORTED_VERSION' } });
+  it('deduplica mutaciones por sujeto y requestId', async () => {
+    const dedup = new InMemoryTrackingStore();
+    const handler = jest.fn(async (r: RpcRequest) => ({ id: 'f1', domain: String(r.payload.domain), createdAt: 'x' }));
+    const request = buildRequest('FollowDomain', { domain: 'x.cl' });
+    const first = await run(request, handler, undefined, dedup);
+    const second = await run(request, handler, undefined, dedup);
+    expect(second.response).toEqual(first.response);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  it('valida el payload de la operación', async () => {
-    const { response } = await run(buildRequest('FollowDomain', { domain: 'x.cl', extra: true }));
-    expect(response).toMatchObject({ status: 'error', error: { code: 'VALIDATION_ERROR' } });
+  it('no deduplica consultas', async () => {
+    const dedup = new InMemoryTrackingStore();
+    const handler = jest.fn(okHandler);
+    const request = buildRequest('ListNotifications', {});
+    await run(request, handler, undefined, dedup);
+    await run(request, handler, undefined, dedup);
+    expect(handler).toHaveBeenCalledTimes(2);
   });
 
-  it('traduce RpcFailure a una respuesta de error', async () => {
-    const handler: RpcHandler = async () => {
-      throw new RpcFailure('NOT_FOUND', 'La notificación no existe.');
+  it('traduce RpcFailure y oculta errores inesperados', async () => {
+    const notFound: RpcHandler = async () => {
+      throw new RpcFailure('NOT_FOUND', 'x');
     };
-    const { response } = await run(buildRequest('MarkNotificationRead', { notificationId: 'n1' }), handler);
-    expect(response).toMatchObject({ status: 'error', error: { code: 'NOT_FOUND', message: 'La notificación no existe.' } });
-  });
-
-  it('oculta el detalle de errores inesperados', async () => {
-    const handler: RpcHandler = async () => {
-      throw new Error('password=secreto en la base');
+    const crash: RpcHandler = async () => {
+      throw new Error('password=secreto');
     };
-    const { response, logger } = await run(buildRequest('ListNotifications', {}), handler);
-    expect(response).toMatchObject({ status: 'error', error: { code: 'INTERNAL_ERROR' } });
+    expect((await run(buildRequest('MarkNotificationRead', { id: 'n1' }), notFound)).response?.error).toEqual({ code: 'NOT_FOUND', retryable: false });
+    const { response, logger } = await run(buildRequest('ListNotifications', {}), crash);
+    expect(response?.error).toEqual({ code: 'INTERNAL_ERROR', retryable: true });
     expect(JSON.stringify(response)).not.toContain('secreto');
     expect(logger.errors[0]).toContain('ListNotifications');
   });
