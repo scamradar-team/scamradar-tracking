@@ -6,12 +6,14 @@ import { EventConsumer } from '../../src/messaging/event-consumer';
 import { RpcClient } from '../../src/messaging/rpc-client';
 import { RpcServer } from '../../src/messaging/rpc-server';
 import { assertTopology, Queues } from '../../src/messaging/topology';
-import { InMemoryTrackingStore } from '../../src/tracking/in-memory-tracking.store';
+import type { PrismaClient } from '../../src/generated/prisma/client';
+import { PrismaTrackingStore } from '../../src/tracking/prisma-tracking.store';
+import { openTestDatabase } from './database';
 import { TrackingEventHandler } from '../../src/tracking/tracking-event.handler';
 import { TrackingRpcHandlers } from '../../src/tracking/tracking-rpc.handlers';
 import { MemoryLogger } from '../support/fake-channel';
 
-/** Entorno de integración contra un RabbitMQ real definido en RABBITMQ_URL. */
+/** Entorno de integración contra RabbitMQ (RABBITMQ_URL) y PostgreSQL (DATABASE_URL) reales. */
 export interface BrokerEnv {
   connection: ChannelModel;
   server: RpcServer;
@@ -19,7 +21,8 @@ export interface BrokerEnv {
   client: RpcClient;
   publisher: ConfirmChannel;
   inspector: Channel;
-  store: InMemoryTrackingStore;
+  store: PrismaTrackingStore;
+  db: PrismaClient;
   logger: MemoryLogger;
   timeoutMs: number;
 }
@@ -35,7 +38,8 @@ export async function startBroker(timeoutMs = 2000): Promise<BrokerEnv> {
   for (const queue of Object.values(Queues)) await inspector.purgeQueue(queue);
 
   const validator = new ContractValidator();
-  const store = new InMemoryTrackingStore();
+  const db = await openTestDatabase();
+  const store = new PrismaTrackingStore(db);
   const logger = new MemoryLogger();
   const rpcHandlers = new TrackingRpcHandlers(store);
   const server = new RpcServer(await connection.createChannel(), {
@@ -52,14 +56,16 @@ export async function startBroker(timeoutMs = 2000): Promise<BrokerEnv> {
   const client = new RpcClient(await connection.createChannel(), timeoutMs);
   await client.start();
   const publisher = await connection.createConfirmChannel();
-  return { connection, server, consumer, client, publisher, inspector, store, logger, timeoutMs };
+  return { connection, server, consumer, client, publisher, inspector, store, db, logger, timeoutMs };
 }
 
-export async function stopBroker(env: BrokerEnv): Promise<void> {
+export async function stopBroker(env: BrokerEnv | undefined): Promise<void> {
+  if (!env) return; // startBroker falló: no hay nada que cerrar.
   env.client.close();
   await env.server.stop();
   await env.consumer.stop();
   await env.connection.close();
+  await env.db.$disconnect();
 }
 
 /** Reintenta `check` hasta que devuelva un valor o se agote el plazo. */
