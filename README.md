@@ -1,6 +1,6 @@
 # ScamRadar Tracking
 
-Microservicio desarrollado con NestJS y TypeScript, con PostgreSQL independiente.
+Microservicio desarrollado con NestJS y TypeScript, con PostgreSQL independiente (Prisma).
 
 Gestiona suscripciones a dominios y notificaciones internas. Se comunica mediante RabbitMQ y evita generar avisos duplicados al procesar eventos repetidos.
 
@@ -16,15 +16,17 @@ Estado: desarrollo inicial.
   interno de `@nestjs/microservices`.
 - Entorno local con Docker Compose (RabbitMQ + tracking).
 
-Pendiente (tareas siguientes): persistencia con Prisma y PostgreSQL (SR-T011) y reconexión
-automática al broker (SR-T024). Mientras tanto los datos, la deduplicación de eventos y la
-idempotencia de peticiones se guardan en memoria.
+- Persistencia en PostgreSQL propio con Prisma ([`prisma/`](prisma/README.md)): suscripciones,
+  notificaciones, eventos procesados (sin avisos duplicados) e idempotencia de peticiones.
+
+Pendiente: reconexión automática al broker (SR-T024).
 
 ## Estructura
 
 | Carpeta | Contenido |
 | --- | --- |
 | `contracts/` | Esquemas JSON, topología y ejemplos de mensajes. |
+| `prisma/` | Esquema y migraciones de PostgreSQL. |
 | `src/` | Código del servicio (ver `src/README.md`). |
 | `test/` | Pruebas unitarias e integración con RabbitMQ real (ver `test/README.md`). |
 
@@ -36,10 +38,11 @@ idempotencia de peticiones se guardan en memoria.
 ## Uso local
 
 ```bash
-cp .env.example .env          # cambiar la contraseña antes de usarlo
+cp .env.example .env                    # cambiar las contraseñas antes de usarlo
 npm install
-docker compose up -d rabbitmq # broker local en 127.0.0.1:5672, consola en http://localhost:15672
-npm run start:dev             # o: docker compose up --build
+docker compose up -d rabbitmq postgres  # broker en 127.0.0.1:5672 (consola :15672), base en 127.0.0.1:5433
+npm run migrate:deploy                  # crea las tablas
+npm run start:dev                       # o todo en contenedores: docker compose up --build
 ```
 
 ## Pruebas
@@ -47,13 +50,16 @@ npm run start:dev             # o: docker compose up --build
 ```bash
 npm test                  # unitarias
 npm run test:cov          # unitarias con cobertura (mínimo 60 %)
-npm run test:integration  # contra RabbitMQ real; requiere RABBITMQ_URL (se lee del entorno)
+npm run test:integration  # contra RabbitMQ y PostgreSQL reales; requiere RABBITMQ_URL y DATABASE_URL
+npm run test:cov:all      # cobertura de unitarias + integración
 ```
 
 En PowerShell, para las pruebas de integración:
 
 ```powershell
-$env:RABBITMQ_URL = "amqp://scamradar:<clave>@localhost:5672"; npm run test:integration
+$env:RABBITMQ_URL = "amqp://scamradar:<clave>@localhost:5672"
+$env:DATABASE_URL = "postgresql://tracking:<clave-db>@localhost:5433/tracking"
+npm run test:integration
 ```
 
 ## Variables de entorno
@@ -62,6 +68,8 @@ $env:RABBITMQ_URL = "amqp://scamradar:<clave>@localhost:5672"; npm run test:inte
 | --- | --- | --- |
 | `RABBITMQ_URL` | URL del broker con credenciales. | (obligatoria) |
 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Credenciales del broker local de Compose. | (obligatorias en Compose) |
+| `DATABASE_URL` | URL de la base PostgreSQL propia. | (obligatoria) |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Credenciales de la base local de Compose. | `POSTGRES_DB=tracking` |
 | `RPC_TIMEOUT_MS` | Timeout de petición/respuesta. | `5000` |
 | `AMQP_PREFETCH` | Mensajes procesados a la vez por cola. | `10` |
 

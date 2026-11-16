@@ -32,9 +32,10 @@ export interface TrackingStore {
   findSubscribers(domain: string): Promise<string[]>;
   /**
    * Registra el consumo de un evento junto con sus notificaciones, de forma atómica.
+   * @param eventType nombre del evento, para auditoría.
    * @returns false si el evento ya se había procesado (no crea duplicados).
    */
-  applyEvent(eventId: string, notifications: StoredNotification[]): Promise<boolean>;
+  applyEvent(eventId: string, notifications: StoredNotification[], eventType?: string): Promise<boolean>;
   /** Respuesta ya entregada para una mutación (deduplicación por sujeto y requestId). */
   findProcessedResponse(subjectId: string, requestId: string): Promise<RpcResponse | null>;
   saveProcessedResponse(subjectId: string, requestId: string, response: RpcResponse): Promise<void>;

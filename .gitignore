@@ -150,3 +150,6 @@ vite.config.ts.timestamp-*
 
 # Plantilla de variables de entorno (sin secretos)
 !.env.example
+
+# Cliente Prisma generado
+src/generated/

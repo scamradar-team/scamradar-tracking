@@ -8,20 +8,29 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "postinstall": "prisma generate",
+    "prisma:generate": "prisma generate",
+    "migrate:deploy": "prisma migrate deploy",
+    "migrate:dev": "prisma migrate dev",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
-    "start:dev": "tsc -p tsconfig.build.json && node dist/main.js",
+    "start:dev": "npm run build && node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest --selectProjects unit",
     "test:cov": "jest --selectProjects unit --coverage",
-    "test:integration": "jest --selectProjects integration --runInBand"
+    "test:integration": "jest --selectProjects integration --runInBand",
+    "test:cov:all": "jest --coverage --runInBand"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.8",
     "@nestjs/core": "^11.2.8",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "amqplib": "^2.2.1",
+    "pg": "^8.23.1",
+    "prisma": "^7.10.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },

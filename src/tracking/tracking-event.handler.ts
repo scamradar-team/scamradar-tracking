@@ -14,7 +14,7 @@ export class TrackingEventHandler {
   /** @returns false si el evento ya había sido procesado. */
   async handle(event: EventEnvelope): Promise<boolean> {
     const notifications = await this.buildNotifications(event);
-    return this.store.applyEvent(event.eventId, notifications);
+    return this.store.applyEvent(event.eventId, notifications, event.eventType);
   }
 
   private async buildNotifications(event: EventEnvelope): Promise<StoredNotification[]> {
