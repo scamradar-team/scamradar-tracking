@@ -49,6 +49,9 @@ Tipos TypeScript equivalentes a los esquemas (`IdentityContext`, `EventEnvelope`
   - `send(request)`: envía un sobre ya armado (mismo `requestId` para probar idempotencia).
   - `close()`: rechaza pendientes. `pendingCount`: peticiones en espera.
   - Ignora respuestas con `correlation_id` desconocido; lanza `RpcTimeoutError` al vencer el plazo.
+  - Valida el sobre de respuesta v1 y exige que `requestId` coincida con la cabecera AMQP
+    y `correlationId` con la traza original. Rechaza respuestas incompatibles sin filtrar su contenido.
+  - Rechaza un segundo `send` simultáneo con el mismo `requestId` sin sobrescribir la petición pendiente.
 
 ### event-consumer.ts
 - `decideEvent(body, validator, handler)`: decide `ack`, `reject` (inválido → DLQ) o `retry`.

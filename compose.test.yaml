@@ -1,0 +1,41 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    hostname: scamradar-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Configura usuario temporal}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Configura clave temporal}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: verification
+      POSTGRES_DB: tracking_verification
+      POSTGRES_PASSWORD: ${TEST_DATABASE_PASSWORD:?Configura clave temporal de pruebas}
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U verification -d tracking_verification]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      DATABASE_URL: postgresql://verification:${TEST_DATABASE_PASSWORD}@postgres:5432/tracking_verification
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+volumes:
+  rabbitmq-data:
+networks:
+  default: {internal: true}
