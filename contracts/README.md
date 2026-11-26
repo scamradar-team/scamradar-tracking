@@ -64,7 +64,13 @@ Reglas:
 - Tracking rechaza versiones u operaciones desconocidas y campos no definidos.
 - **Vencimiento:** si `deadlineAt` ya pasó, tracking no ejecuta ni responde (el BFF ya terminó por timeout).
 - **Idempotencia:** las mutaciones (`FollowDomain`, `UnfollowDomain`, `MarkNotificationRead`) se
-  deduplican por `subjectId` + `requestId` durante 24 h: un reenvío devuelve la misma respuesta.
+  deduplican por `subjectId` + `requestId` durante 24 h. Para filas nuevas, Tracking calcula
+  SHA-256 sobre la operación y los campos del payload ordenados por nombre. Mismo sujeto, ID,
+  operación y contenido: devuelve el resultado guardado con el `correlationId` de la solicitud actual.
+  Si una mutación reutiliza el ID vigente con otra operación o contenido, devuelve `CONFLICT` sin reemplazar
+  la respuesta. Las filas históricas con huella `NULL` se mantienen compatibles: hasta su expiración
+  devuelven el resultado previo sin poder verificar el contenido original. No se inventa una huella ni
+  se acepta/reemplaza un resultado arbitrario para completar esos registros.
 - El BFF no reintenta automáticamente ante timeout; las respuestas tardías se descartan.
 
 | Operación | Payload | `data` | GraphQL |
@@ -83,7 +89,7 @@ por fecha e id. El cursor queda ligado a sujeto, operación y filtros; uno ajeno
 | `BAD_USER_INPUT` | Sobre, payload, dominio o cursor inválidos. | no |
 | `NOT_FOUND` | Recurso inexistente o de otro sujeto (no se distingue). | no |
 | `FORBIDDEN` | Rol sin permiso (reservado). | no |
-| `CONFLICT` | Conflicto de estado (reservado). | no |
+| `CONFLICT` | Reutilización de un `requestId` vigente con operación o payload distinto para una fila con huella. | no |
 | `UNSUPPORTED_OPERATION` / `UNSUPPORTED_VERSION` | Operación o versión desconocida. | no |
 | `SERVICE_UNAVAILABLE` | Dependencia caída (reservado). | sí |
 | `INTERNAL_ERROR` | Error inesperado; detalle solo en los registros de tracking. | sí |
@@ -116,4 +122,4 @@ reports y BFF.
 
 - `Notification.domain` es `String!` en GraphQL, pero las notificaciones de `AnalysisCompleted`
   pueden no tener dominio. Propuesta: hacerlo nullable en GraphQL o exponer `type` y `caseId`.
-- Retención de deduplicación (propuesta: 24 h) y autenticación de servicios en el broker.
+- Retención de deduplicación (24 h) y autenticación de servicios en el broker.

@@ -10,7 +10,7 @@ import type { PrismaClient } from '../../src/generated/prisma/client';
 import { PrismaTrackingStore } from '../../src/tracking/prisma-tracking.store';
 import { openTestDatabase } from './database';
 import { TrackingEventHandler } from '../../src/tracking/tracking-event.handler';
-import { TrackingRpcHandlers } from '../../src/tracking/tracking-rpc.handlers';
+import { createTrackingProcessor } from '../../src/messaging/tracking-processor';
 import { MemoryLogger } from '../support/fake-channel';
 
 /** Entorno de integración contra RabbitMQ (RABBITMQ_URL) y PostgreSQL (DATABASE_URL) reales. */
@@ -41,13 +41,7 @@ export async function startBroker(timeoutMs = 2000): Promise<BrokerEnv> {
   const db = await openTestDatabase();
   const store = new PrismaTrackingStore(db);
   const logger = new MemoryLogger();
-  const rpcHandlers = new TrackingRpcHandlers(store);
-  const server = new RpcServer(await connection.createChannel(), {
-    validator,
-    handler: (r) => rpcHandlers.handle(r),
-    logger,
-    dedup: store,
-  });
+  const server = new RpcServer(await connection.createChannel(), createTrackingProcessor(store, validator, logger));
   await server.start(config.prefetch);
   const eventHandler = new TrackingEventHandler(store);
   const consumer = new EventConsumer(await connection.createChannel(), validator, (e) => eventHandler.handle(e), logger, () => 50);

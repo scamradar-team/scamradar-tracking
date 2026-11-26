@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { RpcResponse } from '../messaging/messages';
+import { RpcFailure, type RpcResponse } from '../messaging/messages';
 import { compareDesc, sliceAfter, type CursorPosition } from './cursor';
 import type { StoredNotification, Subscription, TrackingStore } from './tracking.store';
 
@@ -7,15 +7,14 @@ import type { StoredNotification, Subscription, TrackingStore } from './tracking
 const PROCESSED_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Almacenamiento en memoria, TEMPORAL hasta SR-T011 (Prisma + PostgreSQL).
- * Los datos se pierden al reiniciar. Sirve para probar el intercambio AMQP real
- * sin presentar persistencia que todavía no existe.
+ * Doble de almacenamiento para pruebas unitarias.
+ * No ofrece persistencia ni demuestra las garantías transaccionales de PostgreSQL.
  */
 export class InMemoryTrackingStore implements TrackingStore {
   private readonly subscriptions = new Map<string, Subscription>();
   private readonly notifications: StoredNotification[] = [];
   private readonly processedEvents = new Set<string>();
-  private readonly processedResponses = new Map<string, { response: RpcResponse; expiresAt: number }>();
+  private readonly processedResponses = new Map<string, { response: RpcResponse; expiresAt: number; fingerprint?: string }>();
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -62,7 +61,7 @@ export class InMemoryTrackingStore implements TrackingStore {
     return true;
   }
 
-  async findProcessedResponse(subjectId: string, requestId: string): Promise<RpcResponse | null> {
+  async findProcessedResponse(subjectId: string, requestId: string, fingerprint?: string): Promise<RpcResponse | null> {
     const key = `${subjectId}|${requestId}`;
     const entry = this.processedResponses.get(key);
     if (!entry) return null;
@@ -70,10 +69,12 @@ export class InMemoryTrackingStore implements TrackingStore {
       this.processedResponses.delete(key);
       return null;
     }
+    if (fingerprint && entry.fingerprint && entry.fingerprint !== fingerprint)
+      throw new RpcFailure('CONFLICT', 'El requestId ya corresponde a otra operación o contenido.');
     return entry.response;
   }
 
-  async saveProcessedResponse(subjectId: string, requestId: string, response: RpcResponse): Promise<void> {
-    this.processedResponses.set(`${subjectId}|${requestId}`, { response, expiresAt: this.now() + PROCESSED_TTL_MS });
+  async saveProcessedResponse(subjectId: string, requestId: string, response: RpcResponse, fingerprint?: string): Promise<void> {
+    this.processedResponses.set(`${subjectId}|${requestId}`, { response, expiresAt: this.now() + PROCESSED_TTL_MS, fingerprint });
   }
 }

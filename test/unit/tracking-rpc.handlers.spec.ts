@@ -53,6 +53,11 @@ describe('TrackingRpcHandlers', () => {
     await handlers.handle(buildRequest('FollowDomain', { domain: 'b.cl' }));
     const page = (await handlers.handle(buildRequest('ListFollowedDomains', { page: { first: 1 } }))) as Page;
     const cursor = page.pageInfo.endCursor as string;
+    const malformed = JSON.parse(Buffer.from(cursor, 'base64url').toString());
+    malformed.t = 'fecha inválida';
+    await expect(handlers.handle(buildRequest('ListFollowedDomains', { page: {
+      after: Buffer.from(JSON.stringify(malformed)).toString('base64url')
+    } }))).rejects.toMatchObject({ code: 'BAD_USER_INPUT' });
     const other = buildRequest('ListFollowedDomains', { page: { after: cursor } });
     other.identity = { ...other.identity, subjectId: 'otra-cuenta' };
     await expect(handlers.handle(other)).rejects.toMatchObject({ code: 'BAD_USER_INPUT' });

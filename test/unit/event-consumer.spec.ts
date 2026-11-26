@@ -40,6 +40,20 @@ describe('decideEvent', () => {
 });
 
 describe('EventConsumer', () => {
+  it('no confirma antes de terminar la persistencia', async () => {
+    let finish!: () => void;
+    const persisted = new Promise<void>((resolve) => { finish = resolve; });
+    const channel = new FakeChannel();
+    const consumer = new EventConsumer(channel.asChannel(), validator, async () => persisted, new MemoryLogger());
+    await consumer.start(1);
+    await channel.deliver(buildReportValidated(), {});
+    expect(channel.acked).toHaveLength(0);
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channel.acked).toHaveLength(1);
+    await consumer.stop();
+  });
+
   async function setup(handler: EventHandler = okHandler) {
     const channel = new FakeChannel();
     const consumer = new EventConsumer(channel.asChannel(), validator, handler, new MemoryLogger(), () => 0);

@@ -29,12 +29,29 @@ Tipos TypeScript equivalentes a los esquemas (`IdentityContext`, `EventEnvelope`
 
 ### rpc-request.processor.ts
 - `processRpcRequest(body, amqpCorrelationId, deps)`: valida JSON, sobre, identidad, coincidencia
-  `requestId` = `correlation_id`, versión, operación y payload; ejecuta el `handler` y devuelve un
-  `RpcResponse` (`data` o `error`). Nunca lanza. Devuelve `null` si la petición venció (`deadlineAt`).
+  `requestId` = `correlation_id`, versión, operación y payload; delega la ejecución validada y devuelve
+  un `RpcResponse` (`data` o `error`). Nunca lanza. Devuelve `null` si la petición venció (`deadlineAt`).
   - `deps`: `{ validator, handler, logger, dedup, now? }`.
-  - Mutaciones: busca y guarda la respuesta en `dedup` por sujeto y `requestId`.
+  - Mutaciones: delega huella, deduplicación y guardado transaccional en `rpc-execution.ts`.
   - Errores inesperados → `INTERNAL_ERROR` (`retryable: true`) sin detalles internos.
 - `ResponseDeduplicator`: interfaz que implementa el almacenamiento de tracking.
+
+### rpc-execution.ts
+- `executeRpcRequest(request, ids, deps)`: ejecuta mutaciones con `deps.transact` cuando existe;
+  retorna la respuesta o `null` si vence el plazo antes del efecto. Errores de negocio se convierten
+  en respuesta; excepciones inesperadas se ocultan como `INTERNAL_ERROR` reintentable.
+- Calcula SHA-256 de la operación y campos del payload ordenados por nombre. Un cache hit devuelve el
+  resultado guardado con el `correlationId` de la solicitud actual. Una huella distinta para una fila
+  nueva devuelve `CONFLICT` sin reemplazarla. Una fila histórica con huella `NULL` conserva el resultado
+  previo hasta expirar, sin verificación de contenido. Guarda errores de negocio no reintentables;
+  deja sin cachear los reintentables. La comprobación inicial del plazo ocurre antes de abrir la
+  transacción y vuelve a ocurrir después del bloqueo, justo antes de consultar cache o ejecutar efecto.
+- Depende de `node:crypto`, tipos de `messages.ts`, `ResponseDeduplicator` y `ProcessorDeps`.
+
+### tracking-processor.ts
+- `createTrackingProcessor(store, validator, logger, transactional=true)`: compone handler de negocio,
+  validador, logger y deduplicador y retorna `ProcessorDeps`. Si el store ofrece `inTransaction`, instala
+  un wrapper para ejecutar mutaciones en ese alcance; el flag evita anidamiento.
 
 ### rpc-server.ts
 - `RpcServer(channel, deps)`: consume `tracking.rpc`, responde en `reply_to` con el mismo

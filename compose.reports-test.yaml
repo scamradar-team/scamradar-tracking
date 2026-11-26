@@ -1,0 +1,43 @@
+services:
+  postgres-reports:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: reports_verification
+      POSTGRES_DB: reports_verification
+      POSTGRES_PASSWORD: ${REPORTS_DATABASE_PASSWORD:?Configura una clave exclusiva de reports}
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U reports_verification -d reports_verification]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  reports:
+    build:
+      context: ${REPORTS_BUILD_CONTEXT:?Configura la copia de reports para verificar}
+    environment:
+      POSTGRES_HOST: postgres-reports
+      POSTGRES_USER: reports_verification
+      POSTGRES_DB: reports_verification
+      POSTGRES_PASSWORD: ${REPORTS_DATABASE_PASSWORD}
+      REPORTS_INTERNAL_TOKEN: ${REPORTS_INTERNAL_TOKEN:?Configura un token interno de pruebas}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+    entrypoint: [/bin/sh, -c, "dotnet ScamRadar.Reports.Api.dll --migrate-only && exec dotnet ScamRadar.Reports.Api.dll"]
+    depends_on:
+      postgres-reports: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+  system-tests:
+    build:
+      context: .
+      dockerfile: test/system/Dockerfile
+      additional_contexts:
+        reports: ${REPORTS_BUILD_CONTEXT}
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      REPORTS_INTERNAL_TOKEN: ${REPORTS_INTERNAL_TOKEN}
+      REPORTS_GRPC_TARGET: reports:8080
+      TRACKING_DATABASE_URL: ${TRACKING_DATABASE_URL}
+    depends_on:
+      reports: {condition: service_started}
+      tracking: {condition: service_started}
