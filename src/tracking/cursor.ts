@@ -40,7 +40,8 @@ export function encodeCursor(position: CursorPosition, scope: CursorScope): stri
 export function decodeCursor(cursor: string, scope: CursorScope): CursorPosition {
   try {
     const body = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as Partial<CursorBody>;
-    if (body.v === 1 && body.s === scopeHash(scope) && typeof body.t === 'string' && typeof body.i === 'string') {
+    if (body.v === 1 && body.s === scopeHash(scope) && typeof body.t === 'string' && Number.isFinite(Date.parse(body.t)) &&
+        typeof body.i === 'string' && body.i.length > 0 && body.i.length <= 128) {
       return { createdAt: body.t, id: body.i };
     }
   } catch {

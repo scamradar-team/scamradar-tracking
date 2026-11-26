@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplica
 import type { ChannelModel } from 'amqplib';
 import { AMQP_CONFIG, type AmqpConfig } from '../config/amqp.config';
 import { TrackingEventHandler } from '../tracking/tracking-event.handler';
-import { TrackingRpcHandlers } from '../tracking/tracking-rpc.handlers';
+import { createTrackingProcessor } from './tracking-processor';
 import { TRACKING_STORE, type TrackingStore } from '../tracking/tracking.store';
 import { openConnection, redactUrl } from './amqp-connection';
 import { ContractValidator } from './contract-validator';
@@ -36,13 +36,8 @@ export class MessagingService implements OnApplicationBootstrap, OnApplicationSh
     await assertTopology(setupChannel);
     await setupChannel.close();
 
-    const rpcHandlers = new TrackingRpcHandlers(this.store);
-    this.rpcServer = new RpcServer(await this.connection.createChannel(), {
-      validator,
-      handler: (req) => rpcHandlers.handle(req),
-      logger: this.logger,
-      dedup: this.store,
-    });
+    this.rpcServer = new RpcServer(await this.connection.createChannel(),
+      createTrackingProcessor(this.store, validator, this.logger));
     await this.rpcServer.start(this.config.prefetch);
 
     const eventHandler = new TrackingEventHandler(this.store);

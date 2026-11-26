@@ -17,6 +17,23 @@ afterAll(async () => {
 describeTrackingStore('PostgreSQL (Prisma)', async () => new PrismaTrackingStore(db));
 
 describe('PrismaTrackingStore (específico de PostgreSQL)', () => {
+  it('revierte un evento si falla la inserción de sus avisos y permite volver a procesarlo', async () => {
+    const store = new PrismaTrackingStore(db);
+    const original = makeNotification(`cuenta-${randomUUID()}`, new Date().toISOString());
+    await store.applyEvent(randomUUID(), [original], 'ReportValidated');
+    const newEvent = randomUUID();
+    await expect(store.applyEvent(newEvent, [original], 'ReportValidated')).rejects.toMatchObject({ code: 'P2002' });
+    expect(await db.processedEvent.findUnique({ where: { eventId: newEvent } })).toBeNull();
+    expect(await store.applyEvent(newEvent, [{ ...original, id: randomUUID() }], 'ReportValidated')).toBe(true);
+  });
+
+  it('rechaza cursores con identificador inválido y trata un aviso opaco desconocido como inexistente', async () => {
+    const store = new PrismaTrackingStore(db);
+    await expect(store.markNotificationRead('cuenta', 'no-es-un-uuid')).resolves.toBeNull();
+    await expect(store.listFollowedDomains('cuenta', 10, { id: 'inválido', createdAt: new Date().toISOString() }))
+      .rejects.toMatchObject({ code: 'BAD_USER_INPUT' });
+  });
+
   it('followDomain concurrente crea una sola suscripción', async () => {
     const store = new PrismaTrackingStore(db);
     const subject = `cuenta-${randomUUID()}`;

@@ -10,3 +10,13 @@ Las respuestas deben coincidir con la cabecera AMQP y con la traza original y us
 Los auxiliares `setup(timeoutMs)` y `sentBody(channel, index)` crean el cliente de prueba
 y recuperan el mensaje publicado. Dependen de `FakeChannel` y de los constructores de mensajes
 en `test/support`; no prueban una conexión real.
+
+`rpc-request.processor.spec.ts` verifica validación, vencimiento, deduplicación y mapeo de errores
+con dobles. Comprueba payload/operación incompatibles sin sobrescribir el resultado y repetición
+con una nueva correlación, mediante `src/messaging/rpc-execution.ts`. Las pruebas unitarias no demuestran transacciones,
+advisory locks ni coordinación entre procesos PostgreSQL.
+Un cursor con fecha/UUID de almacenamiento inválidos debe producir `BAD_USER_INPUT`. Un ID opaco de
+notificación no UUID debe devolver `NOT_FOUND` antes de consultar SQL.
+
+`event-consumer.spec.ts` mantiene pendiente la persistencia y comprueba que no haya `ack` hasta
+resolverla; también verifica rechazo, reintentos y límites de espera con un canal doble.

@@ -1,11 +1,9 @@
+import { executeRpcRequest } from './rpc-execution';
 import type { ContractValidator } from './contract-validator';
 import {
-  MUTATING_OPERATIONS,
   RPC_OPERATIONS,
-  RpcFailure,
   SCHEMA_VERSION,
   type RpcErrorCode,
-  type RpcOperation,
   type RpcRequest,
   type RpcResponse,
 } from './messages';
@@ -21,8 +19,8 @@ export interface ProcessorLogger {
 
 /** Almacén de respuestas ya entregadas, para deduplicar mutaciones por sujeto y requestId. */
 export interface ResponseDeduplicator {
-  findProcessedResponse(subjectId: string, requestId: string): Promise<RpcResponse | null>;
-  saveProcessedResponse(subjectId: string, requestId: string, response: RpcResponse): Promise<void>;
+  findProcessedResponse(subjectId: string, requestId: string, fingerprint?: string): Promise<RpcResponse | null>;
+  saveProcessedResponse(subjectId: string, requestId: string, response: RpcResponse, fingerprint?: string): Promise<void>;
 }
 
 export interface ProcessorDeps {
@@ -31,6 +29,7 @@ export interface ProcessorDeps {
   logger: ProcessorLogger;
   dedup: ResponseDeduplicator;
   now?: () => number;
+  transact?: (request: RpcRequest, run: (deps: ProcessorDeps) => Promise<RpcResponse | null>) => Promise<RpcResponse | null>;
 }
 
 interface RequestIds {
@@ -87,28 +86,5 @@ export async function processRpcRequest(body: Buffer, amqpCorrelationId: string,
     logger.warn(`Payload rechazado (${ids.requestId}): ${payload.errors.join('; ')}`);
     return failure(ids, 'BAD_USER_INPUT');
   }
-  return execute(request, ids, deps);
-}
-
-async function execute(request: RpcRequest, ids: RequestIds, deps: ProcessorDeps): Promise<RpcResponse> {
-  const mutating = MUTATING_OPERATIONS.has(request.operation as RpcOperation);
-  const subjectId = request.identity.subjectId;
-  try {
-    if (mutating) {
-      const previous = await deps.dedup.findProcessedResponse(subjectId, request.requestId);
-      if (previous) return previous;
-    }
-    const data = (await deps.handler(request)) as Record<string, unknown>;
-    const response: RpcResponse = { schemaVersion: SCHEMA_VERSION, ...ids, data, error: null };
-    if (mutating) await deps.dedup.saveProcessedResponse(subjectId, request.requestId, response);
-    return response;
-  } catch (err) {
-    if (err instanceof RpcFailure) {
-      const response = failure(ids, err.code, err.retryable);
-      if (mutating && !err.retryable) await deps.dedup.saveProcessedResponse(subjectId, request.requestId, response).catch(() => undefined);
-      return response;
-    }
-    deps.logger.error(`Error inesperado en ${request.operation} (${ids.requestId}): ${(err as Error).message}`);
-    return failure(ids, 'INTERNAL_ERROR', true);
-  }
+  return executeRpcRequest(request, ids, deps);
 }

@@ -16,6 +16,28 @@ async function run(request: object | Buffer, handler: RpcHandler = okHandler, am
 }
 
 describe('processRpcRequest', () => {
+  it('rechaza reutilizar un requestId con otro contenido sin sobrescribir el resultado original', async () => {
+    const store = new InMemoryTrackingStore();
+    const handler = jest.fn(async () => ({ domain: 'original.cl' }));
+    const request = buildRequest('FollowDomain', { domain: 'original.cl' });
+    const first = await run(request, handler, undefined, store);
+    const conflict = await run({ ...request, payload: { domain: 'otro.cl' } }, handler, undefined, store);
+    expect(conflict.response?.error?.code).toBe('CONFLICT');
+    expect((await run({ ...request, operation: 'UnfollowDomain' }, handler, undefined, store)).response?.error?.code).toBe('CONFLICT');
+    expect((await run(request, handler, undefined, store)).response).toEqual(first.response);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('reutiliza el resultado con la correlación de la solicitud actual', async () => {
+    const store = new InMemoryTrackingStore();
+    const request = buildRequest('FollowDomain', { domain: 'original.cl' });
+    const first = await run(request, okHandler, undefined, store);
+    const correlationId = '11111111-1111-4111-8111-111111111111';
+    const next = { ...request, correlationId, identity: { ...request.identity, correlationId } };
+    const second = await run(next, okHandler, undefined, store);
+    expect(second.response).toEqual({ ...first.response, correlationId });
+  });
+
   it('responde data con error null y una respuesta válida', async () => {
     const request = buildRequest('ListNotifications', {});
     const { response } = await run(request);

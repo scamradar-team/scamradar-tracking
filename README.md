@@ -4,7 +4,7 @@ Microservicio desarrollado con NestJS y TypeScript, con PostgreSQL independiente
 
 Gestiona suscripciones a dominios y notificaciones internas. Se comunica mediante RabbitMQ y evita generar avisos duplicados al procesar eventos repetidos.
 
-Estado: desarrollo inicial.
+Estado: desarrollo; la verificación SR-T011 está en curso.
 
 ## Qué incluye hoy
 
@@ -17,9 +17,13 @@ Estado: desarrollo inicial.
 - Entorno local con Docker Compose (RabbitMQ + tracking).
 
 - Persistencia en PostgreSQL propio con Prisma ([`prisma/`](prisma/README.md)): suscripciones,
-  notificaciones, eventos procesados (sin avisos duplicados) e idempotencia de peticiones.
+  notificaciones, eventos procesados e idempotencia de mutaciones por 24 h. Para filas nuevas, una
+  huella SHA-256 detecta reutilización del `requestId` con operación/payload distintos y responde
+  `CONFLICT`; la mutación y respuesta se guardan en transacción PostgreSQL serializada por sujeto/ID.
 
-Pendiente: reconexión automática al broker (SR-T024).
+Verificación de SR-T011: 100 pruebas unitarias, 26 de integración y el recorrido con reports real
+aprobados en Docker. Cobertura de líneas: 74,95 %. Resultados y reproducción en [test/docker.md](test/docker.md).
+La reconexión automática al broker se mantiene en SR-T024.
 
 ## Estructura
 
@@ -28,7 +32,7 @@ Pendiente: reconexión automática al broker (SR-T024).
 | `contracts/` | Esquemas JSON, topología y ejemplos de mensajes. |
 | `prisma/` | Esquema y migraciones de PostgreSQL. |
 | `src/` | Código del servicio (ver `src/README.md`). |
-| `test/` | Pruebas unitarias e integración con RabbitMQ real (ver `test/README.md`). |
+| `test/` | Pruebas unitarias, integración con RabbitMQ/PostgreSQL y flujo de sistema (ver `test/README.md`). |
 
 ## Requisitos
 

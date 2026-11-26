@@ -61,6 +61,7 @@ model ProcessedRequest {
   subjectId String   @map("subject_id") @db.VarChar(128)
   requestId String   @map("request_id") @db.Uuid
   response  Json
+  fingerprint String? @db.VarChar(64)
   expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
 
   @@id([subjectId, requestId])

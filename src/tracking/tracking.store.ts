@@ -20,6 +20,7 @@ export interface StoredNotification extends NotificationView {
  * La implementación con Prisma y PostgreSQL corresponde a SR-T011.
  */
 export interface TrackingStore {
+  inTransaction?<T>(subjectId: string, requestId: string, run: (store: TrackingStore) => Promise<T>): Promise<T>;
   /** Crea la suscripción o devuelve la existente; `created` indica si es nueva. */
   followDomain(subjectId: string, domain: string): Promise<{ subscription: Subscription; created: boolean }>;
   /** Elimina la suscripción; false si no existía. */
@@ -37,8 +38,8 @@ export interface TrackingStore {
    */
   applyEvent(eventId: string, notifications: StoredNotification[], eventType?: string): Promise<boolean>;
   /** Respuesta ya entregada para una mutación (deduplicación por sujeto y requestId). */
-  findProcessedResponse(subjectId: string, requestId: string): Promise<RpcResponse | null>;
-  saveProcessedResponse(subjectId: string, requestId: string, response: RpcResponse): Promise<void>;
+  findProcessedResponse(subjectId: string, requestId: string, fingerprint?: string): Promise<RpcResponse | null>;
+  saveProcessedResponse(subjectId: string, requestId: string, response: RpcResponse, fingerprint?: string): Promise<void>;
 }
 
 export const TRACKING_STORE = Symbol('TRACKING_STORE');
