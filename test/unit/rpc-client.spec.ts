@@ -16,11 +16,12 @@ async function setup(timeoutMs = 1000) {
 
 const sentBody = (channel: FakeChannel, index = 0) => JSON.parse(channel.published[index].content.toString());
 
+afterEach(() => {
+  jest.useRealTimers();
+  clients.splice(0).forEach((client) => client.close());
+});
+
 describe('RpcClient', () => {
-  afterEach(() => {
-    jest.useRealTimers();
-    clients.splice(0).forEach((client) => client.close());
-  });
 
   it('publica según la propuesta del BFF: ids, cola privada, deadline e identidad', async () => {
     const { channel, client } = await setup(2500);
@@ -41,10 +42,10 @@ describe('RpcClient', () => {
   it('resuelve solo con la respuesta cuyo correlation_id coincide', async () => {
     const { channel, client } = await setup();
     const pending = client.request('ListNotifications', caller, {});
-    const { requestId } = sentBody(channel);
+    const { requestId, correlationId } = sentBody(channel);
     await channel.deliver({ requestId: 'otra' }, { correlationId: 'otra' });
     expect(client.pendingCount).toBe(1);
-    const reply = { schemaVersion: 1, requestId, correlationId: 'c', data: { nodes: [] }, error: null };
+    const reply = { schemaVersion: 1, requestId, correlationId, data: { nodes: [] }, error: null };
     await channel.deliver(reply, { correlationId: requestId });
     await expect(pending).resolves.toEqual(reply);
   });
@@ -86,4 +87,28 @@ describe('RpcClient', () => {
     client.close();
     await expect(pending).rejects.toThrow('Cliente cerrado');
   });
+});
+
+
+it.each(['requestId', 'correlationId', 'schemaVersion'])('rechaza %s incompatible aunque coincida el identificador AMQP', async (field) => {
+  const { channel, client } = await setup();
+  const pending = client.request('ListNotifications', caller, {});
+  const request = sentBody(channel);
+  const assertion = expect(pending).rejects.toThrow('Respuesta no válida');
+  const reply = { schemaVersion: 1, requestId: request.requestId, correlationId: request.correlationId, data: {}, error: null,
+    [field]: field === 'schemaVersion' ? 2 : 'otro' };
+  await channel.deliver(reply, { correlationId: request.requestId });
+  await assertion;
+  expect(client.pendingCount).toBe(0);
+});
+
+it('no sobrescribe una petición pendiente con el mismo requestId', async () => {
+  const { channel, client } = await setup();
+  const request = buildRequest('ListNotifications', {});
+  const first = client.send(request);
+  await expect(client.send(request)).rejects.toThrow('Ya hay una petición');
+  expect(channel.published).toHaveLength(1);
+  const reply = { schemaVersion: 1, requestId: request.requestId, correlationId: request.correlationId, data: {}, error: null };
+  await channel.deliver(reply, { correlationId: request.requestId });
+  await expect(first).resolves.toEqual(reply);
 });

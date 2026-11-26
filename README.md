@@ -47,6 +47,9 @@ npm run start:dev                       # o todo en contenedores: docker compose
 
 ## Pruebas
 
+Para ejecutar compilación, cobertura e integración sin instalar Node.js localmente, consulta
+[la verificación aislada en Docker](test/docker.md).
+
 ```bash
 npm test                  # unitarias
 npm run test:cov          # unitarias con cobertura (mínimo 60 %)

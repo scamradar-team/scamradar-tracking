@@ -1,5 +1,7 @@
 import { ContractValidator } from '../../src/messaging/contract-validator';
 import { RpcTimeoutError } from '../../src/messaging/rpc-client';
+import { Exchanges, RoutingKeys } from '../../src/messaging/topology';
+import type { ConsumeMessage } from 'amqplib';
 import { buildRequest } from '../support/builders';
 import { startBroker, stopBroker, type BrokerEnv } from './broker';
 
@@ -22,6 +24,28 @@ describe('Petición/respuesta por RabbitMQ real', () => {
     expect(response).toMatchObject({ error: null, data: { domain: 'tienda.example.test' } });
     expect(validator.validateRpcResponse(response)).toEqual({ valid: true });
     expect(validator.validateOperationPayload('FollowDomain', 'response', response.data)).toEqual({ valid: true });
+  });
+
+  it('acepta JSON AMQP sin cliente NestJS y conserva ambas correlaciones', async () => {
+    const request = buildRequest('FollowDomain', { domain: 'directo.example.test' });
+    const { queue } = await env.inspector.assertQueue('', { exclusive: true, durable: false });
+    const reply = new Promise<ConsumeMessage>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('No llegó la respuesta AMQP.')), 2000);
+      void env.inspector.consume(queue, (message) => {
+        if (message) { clearTimeout(timer); resolve(message); }
+      }, { noAck: true }).catch((error) => { clearTimeout(timer); reject(error); });
+    });
+    env.inspector.publish(Exchanges.rpc, RoutingKeys.trackingRequest, Buffer.from(JSON.stringify(request)), {
+      messageId: request.requestId, correlationId: request.requestId, replyTo: queue,
+      contentType: 'application/json', expiration: '2000',
+    });
+    const message = await reply;
+    const body = JSON.parse(message.content.toString('utf8'));
+    expect(message.properties.correlationId).toBe(request.requestId);
+    expect(body).toMatchObject({ requestId: request.requestId, correlationId: request.correlationId,
+      schemaVersion: 1, error: null, data: { domain: 'directo.example.test' } });
+    expect(validator.validateRpcResponse(body)).toEqual({ valid: true });
+    await env.inspector.deleteQueue(queue);
   });
 
   it('empareja correctamente peticiones concurrentes', async () => {

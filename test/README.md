@@ -1,5 +1,7 @@
 # test
 
+[Verificación reproducible en Docker](docker.md): instalación, compilación, cobertura y servicios aislados.
+
 | Carpeta | Contenido | Comando |
 | --- | --- | --- |
 | `unit/` | Pruebas sin broker: contratos, vectores de normalización, configuración, correlación, timeout, vencimiento, idempotencia, cursores, servidor RPC, consumidor y lógica de negocio. | `npm test` / `npm run test:cov` |
