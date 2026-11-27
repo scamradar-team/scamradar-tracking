@@ -1,5 +1,6 @@
 import { InMemoryTrackingStore } from '../../src/tracking/in-memory-tracking.store';
 import { TrackingRpcHandlers } from '../../src/tracking/tracking-rpc.handlers';
+import { ContractValidator } from '../../src/messaging/contract-validator';
 import { buildRequest, SUBJECT } from '../support/builders';
 
 type Page = { nodes: { id: string; domain: string }[]; pageInfo: { endCursor: string | null; hasNextPage: boolean } };
@@ -22,6 +23,16 @@ const notification = (id: string, subjectId: string, createdAt: string) => ({
 });
 
 describe('TrackingRpcHandlers', () => {
+  it('valida el contrato GetNotification y reutiliza el esquema de NotificationView', () => {
+    const validator = new ContractValidator();
+    expect(validator.validateOperationPayload('GetNotification', 'request', { id: 'id-opaco' }))
+      .toEqual({ valid: true });
+    expect(validator.validateOperationPayload('GetNotification', 'response', {
+      id: 'n1', type: 'ANALYSIS_COMPLETED', domain: null, caseId: 'case-1',
+      message: 'Análisis completado.', createdAt: '2026-11-01T00:00:00.000Z', readAt: null,
+    })).toEqual({ valid: true });
+  });
+
   it('FollowDomain normaliza y es idempotente; UnfollowDomain informa removed', async () => {
     const { handlers } = setup();
     const first = (await handlers.handle(buildRequest('FollowDomain', { domain: 'Tienda.Example.TEST.' }))) as { id: string };
@@ -77,6 +88,24 @@ describe('TrackingRpcHandlers', () => {
     expect(second.readAt).toBe(first.readAt);
     await expect(handlers.handle(buildRequest('MarkNotificationRead', { id: 'n2' }))).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(((await handlers.handle(buildRequest('ListNotifications', { unreadOnly: true }))) as Page).nodes).toHaveLength(0);
+  });
+
+  it('GetNotification devuelve la notificación propia completa y oculta las ajenas o inexistentes', async () => {
+    const { store, handlers } = setup();
+    const own = notification('n-own', SUBJECT, '2026-11-01T00:00:00Z');
+    const other = { ...notification('n-other', 'otro', '2026-11-02T00:00:00Z'), readAt: '2026-11-03T00:00:00Z' };
+    await store.applyEvent('get-notification-test', [own, other]);
+
+    const result = await handlers.handle(buildRequest('GetNotification', { id: own.id }));
+    expect(result).toEqual({
+      id: own.id, type: own.type, domain: own.domain, caseId: own.caseId,
+      message: own.message, createdAt: own.createdAt, readAt: own.readAt,
+    });
+    expect(result).not.toHaveProperty('subjectId');
+    await expect(handlers.handle(buildRequest('GetNotification', { id: other.id })))
+      .rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(handlers.handle(buildRequest('GetNotification', { id: 'missing' })))
+      .rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   it('rechaza operaciones desconocidas', async () => {

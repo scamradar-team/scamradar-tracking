@@ -19,6 +19,7 @@ const RPC_SCHEMAS: Record<RpcOperation, string> = {
   UnfollowDomain: `${URN}:rpc:unfollow-domain`,
   ListFollowedDomains: `${URN}:rpc:list-followed-domains`,
   ListNotifications: `${URN}:rpc:list-notifications`,
+  GetNotification: `${URN}:rpc:get-notification`,
   MarkNotificationRead: `${URN}:rpc:mark-notification-read`,
 };
 

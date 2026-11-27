@@ -43,6 +43,11 @@ export class InMemoryTrackingStore implements TrackingStore {
     return sliceAfter(own, first, after).map((n) => ({ ...n }));
   }
 
+  async getNotification(subjectId: string, id: string): Promise<StoredNotification | null> {
+    const notification = this.notifications.find((item) => item.id === id && item.subjectId === subjectId);
+    return notification ? { ...notification } : null;
+  }
+
   async markNotificationRead(subjectId: string, id: string): Promise<StoredNotification | null> {
     const found = this.notifications.find((n) => n.id === id && n.subjectId === subjectId);
     if (!found) return null;

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '../../src/generated/prisma/client';
 import { PrismaTrackingStore } from '../../src/tracking/prisma-tracking.store';
+import { TrackingRpcHandlers } from '../../src/tracking/tracking-rpc.handlers';
 import { describeTrackingStore, makeNotification } from '../support/store-contract';
+import { buildRequest } from '../support/builders';
 import { openTestDatabase } from './database';
 
 let db: PrismaClient;
@@ -17,6 +19,39 @@ afterAll(async () => {
 describeTrackingStore('PostgreSQL (Prisma)', async () => new PrismaTrackingStore(db));
 
 describe('PrismaTrackingStore (específico de PostgreSQL)', () => {
+  it('GetNotification consulta PostgreSQL, respeta propietario y no modifica readAt', async () => {
+    const store = new PrismaTrackingStore(db);
+    const handlers = new TrackingRpcHandlers(store);
+    const owner = `cuenta-${randomUUID()}`;
+    const otherOwner = `cuenta-${randomUUID()}`;
+    const own = makeNotification(owner, '2026-11-01T00:00:00.000Z', {
+      type: 'ANALYSIS_COMPLETED', domain: null, caseId: 'caso-123',
+      message: 'El análisis del caso terminó.', readAt: null,
+    });
+    const foreign = makeNotification(otherOwner, '2026-11-02T00:00:00.000Z');
+    await store.applyEvent(randomUUID(), [own, foreign], 'AnalysisCompleted');
+
+    const request = buildRequest('GetNotification', { id: own.id });
+    request.identity = { ...request.identity, subjectId: owner };
+    await expect(handlers.handle(request)).resolves.toEqual({
+      id: own.id, type: own.type, domain: null, caseId: 'caso-123', message: own.message,
+      createdAt: own.createdAt, readAt: null,
+    });
+
+    const foreignRequest = buildRequest('GetNotification', { id: foreign.id });
+    foreignRequest.identity = { ...foreignRequest.identity, subjectId: owner };
+    await expect(handlers.handle(foreignRequest)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    const missingRequest = buildRequest('GetNotification', { id: randomUUID() });
+    missingRequest.identity = { ...missingRequest.identity, subjectId: owner };
+    await expect(handlers.handle(missingRequest)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    const opaqueRequest = buildRequest('GetNotification', { id: 'not-a-uuid' });
+    opaqueRequest.identity = { ...opaqueRequest.identity, subjectId: owner };
+    await expect(handlers.handle(opaqueRequest)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+
+    const persisted = await db.notification.findUniqueOrThrow({ where: { id: own.id } });
+    expect(persisted.readAt).toBeNull();
+  });
+
   it('revierte un evento si falla la inserción de sus avisos y permite volver a procesarlo', async () => {
     const store = new PrismaTrackingStore(db);
     const original = makeNotification(`cuenta-${randomUUID()}`, new Date().toISOString());

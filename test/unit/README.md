@@ -20,3 +20,6 @@ notificación no UUID debe devolver `NOT_FOUND` antes de consultar SQL.
 
 `event-consumer.spec.ts` mantiene pendiente la persistencia y comprueba que no haya `ack` hasta
 resolverla; también verifica rechazo, reintentos y límites de espera con un canal doble.
+
+`tracking-rpc.handlers.spec.ts` verifica `GetNotification`: devuelve todos los campos públicos para
+el propietario y `NOT_FOUND` para una notificación ajena o inexistente. No expone el `subjectId`.
