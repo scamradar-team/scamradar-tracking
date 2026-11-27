@@ -13,6 +13,7 @@ export const RPC_OPERATIONS = [
   'UnfollowDomain',
   'ListFollowedDomains',
   'ListNotifications',
+  'GetNotification',
   'MarkNotificationRead',
 ] as const;
 export type RpcOperation = (typeof RPC_OPERATIONS)[number];

@@ -79,7 +79,13 @@ Reglas:
 | `UnfollowDomain` | `{ domain }` | `{ domain, removed }` | `unfollowDomain` |
 | `ListFollowedDomains` | `{ page? }` | `{ nodes[], pageInfo }` | `followedDomains` |
 | `ListNotifications` | `{ page?, unreadOnly? }` | `{ nodes[], pageInfo }` | `notifications` |
+| `GetNotification` | `{ id }` (cadena opaca, 1–128 caracteres) | Una `NotificationView` completa (`id`, `type`, `domain`, `caseId`, `message`, `createdAt`, `readAt`) | Consulta por ID |
 | `MarkNotificationRead` | `{ id }` | `{ id, readAt }` (conserva el primer `readAt`) | `markNotificationRead` |
+
+`GetNotification` busca únicamente una notificación cuyo `subjectId` coincide con la identidad
+validada del RPC. Un ID inexistente o ajeno devuelve `NOT_FOUND` indistinguiblemente. Esta lectura
+privada evita recorrer conexiones paginadas para recuperar un elemento; no altera la forma de la
+respuesta de `MarkNotificationRead` ni añade `subjectId` a la respuesta.
 
 Paginación: `page.first` 1–100 (por defecto 20), `page.after` cursor opaco (≤ 512). Orden descendente
 por fecha e id. El cursor queda ligado a sujeto, operación y filtros; uno ajeno o inválido → `BAD_USER_INPUT`.

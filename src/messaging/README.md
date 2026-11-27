@@ -20,6 +20,7 @@ Tipos TypeScript equivalentes a los esquemas (`IdentityContext`, `EventEnvelope`
   - `validateEventEnvelope`, `validateEventPayload(eventType, payload)`.
   - `validateRpcRequest`, `validateRpcResponse`.
   - `validateOperationPayload(operation, 'request' | 'response', payload)`: además aplica valores por defecto.
+  - `GetNotification` usa `get-notification.schema.json`; su respuesta comparte por referencia la definición completa `NotificationView` de `list-notifications.schema.json`.
   - Retorna `{ valid: true }` o `{ valid: false, errors }`.
 - `CONTRACTS_DIR`: ruta a `contracts/v1`, válida desde `src/` y `dist/`.
 

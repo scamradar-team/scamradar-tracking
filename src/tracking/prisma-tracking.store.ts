@@ -4,12 +4,11 @@ import { RpcFailure, type RpcResponse } from '../messaging/messages';
 import { Prisma, type PrismaClient } from '../generated/prisma/client';
 import type { CursorPosition } from './cursor';
 import type { StoredNotification, Subscription, TrackingStore } from './tracking.store';
+import { isUuid, toStoredNotification } from './notification-mapping';
 
 /** Tiempo que se conservan respuestas de mutaciones para deduplicar reenvíos (24 h). */
 export const PROCESSED_TTL_MS = 24 * 60 * 60 * 1000;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type NotificationRow = Prisma.NotificationGetPayload<object>;
 type SubscriptionRow = Prisma.SubscriptionGetPayload<object>;
 
 const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
@@ -17,7 +16,7 @@ const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaClientKn
 /** Filtro "posterior al cursor" para un orden por fecha e id descendentes. */
 function afterCursor(after?: CursorPosition) {
   if (!after) return {};
-  if (!UUID.test(after.id) || !Number.isFinite(Date.parse(after.createdAt)))
+  if (!isUuid(after.id) || !Number.isFinite(Date.parse(after.createdAt)))
     throw new RpcFailure('BAD_USER_INPUT', 'La posición del cursor no es válida.');
   const createdAt = new Date(after.createdAt);
   return { OR: [{ createdAt: { lt: createdAt } }, { createdAt, id: { lt: after.id } }] };
@@ -26,19 +25,6 @@ function afterCursor(after?: CursorPosition) {
 const ORDER = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
 
 const toSubscription = (row: SubscriptionRow): Subscription => ({ ...row, createdAt: row.createdAt.toISOString() });
-
-function toNotification(row: NotificationRow): StoredNotification {
-  return {
-    id: row.id,
-    subjectId: row.subjectId,
-    type: row.type,
-    domain: row.domain,
-    caseId: row.caseId,
-    message: row.message,
-    createdAt: row.createdAt.toISOString(),
-    readAt: row.readAt ? row.readAt.toISOString() : null,
-  };
-}
 
 /**
  * Persistencia de tracking en su PostgreSQL propio mediante Prisma.
@@ -78,15 +64,21 @@ export class PrismaTrackingStore implements TrackingStore {
       orderBy: ORDER,
       take: first + 1,
     });
-    return rows.map(toNotification);
+    return rows.map(toStoredNotification);
+  }
+
+  async getNotification(subjectId: string, id: string): Promise<StoredNotification | null> {
+    if (!isUuid(id)) return null;
+    const row = await this.db.notification.findFirst({ where: { id, subjectId } });
+    return row ? toStoredNotification(row) : null;
   }
 
   async markNotificationRead(subjectId: string, id: string): Promise<StoredNotification | null> {
-    if (!UUID.test(id)) return null;
+    if (!isUuid(id)) return null;
     // Solo actualiza si aún no estaba leída: conserva el primer readAt aunque haya llamadas concurrentes.
     await this.db.notification.updateMany({ where: { id, subjectId, readAt: null }, data: { readAt: this.now() } });
     const row = await this.db.notification.findFirst({ where: { id, subjectId } });
-    return row ? toNotification(row) : null;
+    return row ? toStoredNotification(row) : null;
   }
 
   async findSubscribers(domain: string): Promise<string[]> {

@@ -59,6 +59,11 @@ export class TrackingRpcHandlers {
         return this.listFollowed(subjectId, (payload.page ?? {}) as PageInput);
       case 'ListNotifications':
         return this.listNotifications(subjectId, (payload.page ?? {}) as PageInput, payload.unreadOnly === true);
+      case 'GetNotification': {
+        const notification = await this.store.getNotification(subjectId, String(payload.id));
+        if (!notification) throw new RpcFailure('NOT_FOUND', 'La notificación no existe.');
+        return toNotification(notification);
+      }
       case 'MarkNotificationRead': {
         const notification = await this.store.markNotificationRead(subjectId, String(payload.id));
         if (!notification?.readAt) throw new RpcFailure('NOT_FOUND', 'La notificación no existe.');

@@ -27,6 +27,8 @@ export interface TrackingStore {
   unfollowDomain(subjectId: string, domain: string): Promise<boolean>;
   listFollowedDomains(subjectId: string, first: number, after?: CursorPosition): Promise<Subscription[]>;
   listNotifications(subjectId: string, first: number, after: CursorPosition | undefined, unreadOnly: boolean): Promise<StoredNotification[]>;
+  /** Obtiene una notificación si pertenece al sujeto; null si no existe o es ajena. */
+  getNotification(subjectId: string, id: string): Promise<StoredNotification | null>;
   /** Marca como leída conservando el primer readAt; null si no existe o es de otro sujeto. */
   markNotificationRead(subjectId: string, id: string): Promise<StoredNotification | null>;
   /** Sujetos que siguen el dominio. */

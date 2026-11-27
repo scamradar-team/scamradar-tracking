@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:scamradar:contracts:v1:rpc:get-notification",
+  "title": "GetNotification v1",
+  "description": "Obtiene una notificación del sujeto autenticado. NOT_FOUND si no existe o es ajena.",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "response": {
+      "$ref": "urn:scamradar:contracts:v1:rpc:list-notifications#/$defs/notification"
+    }
+  }
+}
