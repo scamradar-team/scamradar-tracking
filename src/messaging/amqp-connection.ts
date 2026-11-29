@@ -2,7 +2,7 @@ import { connect, type ChannelModel } from 'amqplib';
 
 /**
  * Abre una conexión AMQP. La URL incluye credenciales, por lo que nunca se registra.
- * La reconexión automática queda pendiente para la tarea de integración (SR-T024).
+ * La reconexión automática la gestiona `ConnectionSupervisor` (connection-supervisor.ts).
  * @param url URL amqp:// o amqps:// del broker.
  * @param connectionName nombre visible en la consola de RabbitMQ.
  */

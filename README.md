@@ -23,7 +23,8 @@ Estado: desarrollo; la verificación SR-T011 está en curso.
 
 Verificación de SR-T011: 100 pruebas unitarias, 26 de integración y el recorrido con reports real
 aprobados en Docker. Cobertura de líneas: 74,95 %. Resultados y reproducción en [test/docker.md](test/docker.md).
-La reconexión automática al broker se mantiene en SR-T024.
+Si RabbitMQ se reinicia, tracking reconecta solo (espera creciente de 1 a 30 s) y reactiva sus
+consumidores; los eventos confirmados se reentregan sin duplicar avisos (SR-T024).
 
 ## Estructura
 

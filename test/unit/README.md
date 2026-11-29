@@ -23,3 +23,8 @@ resolverla; también verifica rechazo, reintentos y límites de espera con un ca
 
 `tracking-rpc.handlers.spec.ts` verifica `GetNotification`: devuelve todos los campos públicos para
 el propietario y `NOT_FOUND` para una notificación ajena o inexistente. No expone el `subjectId`.
+
+`connection-supervisor.spec.ts` comprueba la reconexión con una conexión simulada y temporizadores
+falsos: reactivación tras un cierre inesperado, espera creciente ante fallos, reintento si `onReady`
+falla, propagación del primer fallo, cierre sin reintento tras `stop()` y cierres antiguos ignorados.
+La reconexión con un RabbitMQ real se comprueba con `scamradar-bff/deploy/checks/broker-recovery.sh`.
