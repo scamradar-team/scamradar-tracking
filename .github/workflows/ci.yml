@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI_ENV_FILE: ${{ runner.temp }}/tracking-ci.env
+      COMPOSE_PROJECT_NAME: tracking-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Obtener repositorio
+        uses: actions/checkout@v4
+      - name: Generar credenciales temporales
+        run: |
+          python3 - <<'PY'
+          import os, secrets
+          from pathlib import Path
+          path = Path(os.environ["CI_ENV_FILE"])
+          path.write_text(
+              "RABBITMQ_USER=verification\n"
+              f"RABBITMQ_PASSWORD={secrets.token_hex(24)}\n"
+              f"TEST_DATABASE_PASSWORD={secrets.token_hex(24)}\n"
+          )
+          path.chmod(0o600)
+          PY
+      - name: Tipos, compilación, cobertura unitaria e integración con RabbitMQ y PostgreSQL
+        run: >-
+          docker compose --env-file "$CI_ENV_FILE" -f compose.test.yaml
+          up --build --abort-on-container-exit --exit-code-from tests
+      - name: Construir imagen de producción
+        run: docker build -t scamradar-tracking:ci .
+      - name: Retirar recursos y credenciales temporales
+        if: always()
+        run: |
+          trap 'rm -f "$CI_ENV_FILE"' EXIT
+          if [ -f "$CI_ENV_FILE" ]; then
+            docker compose --env-file "$CI_ENV_FILE" -f compose.test.yaml down --volumes
+          fi
