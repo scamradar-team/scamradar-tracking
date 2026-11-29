@@ -14,13 +14,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      CI_ENV_FILE: ${{ runner.temp }}/tracking-ci.env
       COMPOSE_PROJECT_NAME: tracking-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Obtener repositorio
         uses: actions/checkout@v4
       - name: Generar credenciales temporales
         run: |
+          echo "CI_ENV_FILE=$RUNNER_TEMP/tracking-ci.env" >> "$GITHUB_ENV"
+          export CI_ENV_FILE="$RUNNER_TEMP/tracking-ci.env"
           python3 - <<'PY'
           import os, secrets
           from pathlib import Path
