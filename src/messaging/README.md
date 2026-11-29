@@ -77,6 +77,16 @@ Tipos TypeScript equivalentes a los esquemas (`IdentityContext`, `EventEnvelope`
 - `EventConsumer(channel, validator, handler, logger, delay?)`: consume `tracking.events` aplicando
   esa decisión; antes de reencolar espera según la cabecera `x-delivery-count`.
 
+### connection-supervisor.ts
+
+- `ConnectionSupervisor(connect, onReady, logger, delays?)`: mantiene viva la conexión AMQP.
+  `start()` conecta y ejecuta `onReady` (si la primera conexión falla, propaga el error para que el
+  orquestador reinicie el proceso). Ante un cierre inesperado reintenta con `RECONNECT_DELAYS_MS`
+  (1, 2, 5, 10 y 30 s; el último se repite) y vuelve a ejecutar `onReady`. Si `onReady` falla, cierra
+  esa conexión y reintenta. Ignora cierres de conexiones antiguas. `stop()` cierra sin reintentar.
+  `failedAttempts` informa los intentos fallidos consecutivos.
+
 ### messaging.service.ts
-- `MessagingService` (Nest): en `onApplicationBootstrap` conecta, declara la topología e inicia
-  servidor RPC y consumidor en canales separados; en `onApplicationShutdown` los detiene y cierra.
+- `MessagingService` (Nest): en `onApplicationBootstrap` crea un `ConnectionSupervisor` cuyo
+  `activate(connection)` declara la topología e inicia servidor RPC y consumidor en canales
+  separados; se repite en cada reconexión. En `onApplicationShutdown` los detiene y cierra.
