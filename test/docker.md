@@ -50,3 +50,24 @@ La integración comprueba reenvíos concurrentes, conflicto de contenido sin sob
 respuesta original, compatibilidad del caché histórico sin huella y rollback de la suscripción
 si falla el guardado de la respuesta. También verifica que una colisión de identificador de aviso
 no registre un evento sin sus efectos, y permite reintentarlo después de resolver el fallo.
+
+
+## Revisión de calidad del 30/11/2026
+
+Se repitió `compose.test.yaml` en un proyecto Docker descartable con credenciales
+aleatorias externas y bases vacías. Tipos y compilación aprobaron; pasaron **107
+pruebas unitarias** y **27 de integración** con RabbitMQ y PostgreSQL reales.
+Se ejecutó además `npm run test:cov` de nuevo en un contenedor para medir el árbol
+actual: líneas **76,10 %**, sentencias **74,58 %**, ramas **76,14 %** y funciones
+**68,21 %**, todas sobre el umbral del 60 %. La imagen de producción se construyó.
+
+Los casos cubren eventos repetidos y concurrentes, respuesta RPC correlacionada,
+permisos sobre avisos, marca de lectura idempotente, rollback de transacciones,
+reintentos limitados y cola de errores. Los conflictos SQL intencionados pertenecen
+a las pruebas de concurrencia y no se contaron como fallos del servicio.
+Las dos migraciones Prisma se aplicaron desde la imagen de pruebas. No se modificó
+la lógica de negocio ni se sustituyeron PostgreSQL/RabbitMQ por dobles.
+
+La revisión base fue `0f2226a43c0d4435c13542e6a09bf8ec34b019a2`, cuyo pipeline
+independiente estaba aprobado. Estas mediciones corresponden a la ejecución local
+del mismo código; las pruebas del proveedor de modelo pertenecen a investigator.
